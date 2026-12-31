@@ -2,6 +2,7 @@ import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import assert from "node:assert/strict";
 import {
+  a2aRpcChangesOrigin,
   agentTurnPrompt,
   type AgentRunTurnRequest,
   buildFeedbackPayload,
@@ -712,10 +713,16 @@ test("credentialed discovery rejects cross-origin RPC addresses without trying a
     }), /Enter https:\/\/other\.example\/agent as the agent URL/);
     assert.equal(calls, 1);
   }
-  const discovered = await discoverA2aAgentCard(remote.url, {
-    fetchImpl: async () => Response.json({ url }),
+});
+
+test("discovery exposes the message address without credentials, including across loopback names", async () => {
+  const enteredUrl = "http://localhost:41241";
+  const { card } = await discoverA2aAgentCard(enteredUrl, {
+    fetchImpl: async () => Response.json({ url: "http://127.0.0.1:41241/rpc" }),
   });
-  assert.equal(discovered.card.rpcUrl, url);
+  assert.equal(card.rpcUrl, "http://127.0.0.1:41241/rpc");
+  assert.equal(a2aRpcChangesOrigin(enteredUrl, card.rpcUrl), true);
+  assert.equal(a2aRpcChangesOrigin("https://agent.example:443/card.json", remote.url), false);
 });
 
 test("A2A reads only an error prefix, cancels the rest and redacts HTTP, RPC, task and network errors", async () => {

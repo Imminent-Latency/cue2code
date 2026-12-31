@@ -1,4 +1,5 @@
 import {
+  a2aRpcChangesOrigin,
   createA2aClient,
   discoverA2aAgentCard,
   randomId,
@@ -20,7 +21,7 @@ import {
   type PageSender,
 } from "./chrome-types";
 import { sanitizeUiPreferences, type UiPreferences } from "./dock-layout";
-import { NATIVE_HOST_NAME } from "./manifest-data.mjs";
+import { NATIVE_HOST_NAME, SETTINGS_PAGE } from "./manifest-data.mjs";
 import { finderPrompt, readFoundCommands } from "./preview-finder";
 import {
   PreviewManager,
@@ -58,7 +59,7 @@ import {
   type SiteProject,
   type WorkspaceValidationResult,
 } from "./protocol";
-import { WebFolderStore, localPort, mayBeProxied } from "./web-folder";
+import { WebFolderStore, containsFileFolder, localFileFolder, localPort, mayBeProxied } from "./web-folder";
 
 const STORAGE_KEY_A2A_TARGETS = "pt_ext_a2a_targets_v1";
 const STORAGE_KEY_A2A_SECRETS = "pt_ext_a2a_secrets_v1";
@@ -105,13 +106,16 @@ function makeReqId(prefix: string): string {
   return `${prefix}-${randomId()}`;
 }
 
-function isExtensionOriginSender(
-  sender: { url?: string },
-  chromeApi: ChromeApi,
-): boolean {
-  const extId = chromeApi.runtime.id;
-  if (!extId || typeof sender.url !== "string") return false;
-  return sender.url.startsWith(`chrome-extension://${extId}/`);
+/** The page of this extension that sent a message, or null for a site. */
+function extensionPageOf(sender: { url?: string }, chromeApi: ChromeApi): string | null {
+  const root = `chrome-extension://${chromeApi.runtime.id}/`;
+  if (!sender.url?.startsWith(root)) return null;
+  return sender.url.slice(root.length).split(/[?#]/, 1)[0];
+}
+
+/** Only the settings page may see and change what belongs to every site. */
+function isSettingsSender(sender: { url?: string }, chromeApi: ChromeApi): boolean {
+  return extensionPageOf(sender, chromeApi) === SETTINGS_PAGE;
 }
 
 function formatNativeDisconnectError(raw?: string): string {
@@ -377,7 +381,7 @@ async function readPrivateFolders(chromeApi: ChromeApi): Promise<OriginWorkspace
   return { ...(session?.[STORAGE_KEY_PRIVATE_WORKSPACES] as OriginWorkspaceMap | undefined) };
 }
 
-/** The project folder chosen for a site, or an empty string. */
+/** Read only the exact site. A nested file may belong to a different project than its parent. */
 async function readSiteFolder(
   chromeApi: ChromeApi,
   origin: string,
@@ -405,6 +409,8 @@ async function readStorageState(
     rawWorkspaces && typeof rawWorkspaces === "object"
       ? { ...(rawWorkspaces as OriginWorkspaceMap) }
       : {};
+  // A folder chosen before file sites had identities must be picked again.
+  delete workspaces["file://"];
 
   const rawTargets = local[STORAGE_KEY_A2A_TARGETS];
   const a2aTargets: A2aAgentTarget[] = Array.isArray(rawTargets)
@@ -826,7 +832,12 @@ export function initBackground(
       return false;
     }
     const req = raw as BgRequest;
-    const fromExtension = isExtensionOriginSender(sender, chromeApi);
+    const fromExtension = isSettingsSender(sender, chromeApi);
+    // Sites can load the page that holds a text box. It has nothing to ask for here.
+    if (!fromExtension && extensionPageOf(sender, chromeApi) !== null) {
+      sendResponse({ ok: false, error: "Only available in Extension Settings." });
+      return false;
+    }
     const origin = siteOrigin(sender.url);
 
     const setWorkspace = (site: string, cwd: string): Promise<BgResponse> => {
@@ -874,16 +885,23 @@ export function initBackground(
         return without({ problem: "This site does not run on this computer, so its project cannot be found." });
       }
       let found: ProjectOps["findProject"][1];
+      let directory: string | undefined;
       try {
-        found = await projectHost(
-          "findProject",
-          port ? { port } : { folder: decodeURIComponent(new URL(site.origin).pathname) },
-        );
+        if (port) {
+          found = await projectHost("findProject", { port });
+        } else {
+          directory = localFileFolder(site.origin, await chromeApi.runtime.getPlatformInfo?.());
+          if (!directory) return without({ problem: "Choose a project folder for this file." });
+          found = await projectHost("findProject", { folder: directory });
+        }
       } catch (err) {
         return without({ problem: err instanceof Error ? err.message : String(err) });
       }
       if ("problem" in found) return without(found);
       const { project } = found;
+      if (directory && !containsFileFolder(project, directory)) {
+        return without({ problem: "Choose a project folder for this file." });
+      }
       if (mayBeProxied(site.origin)) {
         return without({
           problem: `A proxy can answer for ${new URL(site.origin).hostname}, so this may be another site's project: ${project}.`,
@@ -1324,6 +1342,14 @@ export function initBackground(
               error: "A2A credentials can only be saved from Extension Settings.",
             };
           }
+          if (target.rpcUrl && target.rpcUrl !== target.url && a2aRpcChangesOrigin(target.url, target.rpcUrl)) {
+            if (hasSecret) {
+              return { ok: false, error: "An agent that uses credentials must receive messages at the same origin as its agent URL." };
+            }
+            if (req.confirmedRpcUrl !== target.rpcUrl) {
+              return { ok: false, error: `Confirm ${target.rpcUrl} as the message destination before adding this agent.` };
+            }
+          }
           const targets = await changeTargets((saved) => {
             // Changing the address of a saved agent would send its credentials there.
             if (saved.targets.some(({ id }) => id === target.id)) {
@@ -1350,7 +1376,7 @@ export function initBackground(
           if (
             req.auth &&
             req.auth.kind !== "none" &&
-            !isExtensionOriginSender(sender, chromeApi)
+            !isSettingsSender(sender, chromeApi)
           ) {
             return {
               ok: false,

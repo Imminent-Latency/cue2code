@@ -27,14 +27,20 @@ export type PageCommentsResult = {
 };
 
 /**
- * A URL's site: its origin, or for a file its folder. All files have the same origin, although
- * they can be from different projects.
+ * A URL's site: its HTTP origin, or the directory URL of a local file. A root directory still
+ * has a trailing slash, so it cannot pick up data from the old global `file://` site.
  */
 export function siteOrigin(url: string | undefined): string | null {
   try {
     const { protocol, origin, host, pathname } = new URL(url ?? "");
     if (protocol !== "file:") return origin;
-    return `file://${host}${pathname.slice(0, pathname.lastIndexOf("/"))}`;
+    const directory = pathname.slice(0, pathname.lastIndexOf("/") + 1);
+    // Decode unreserved characters only. Encoded path separators must not change the scope.
+    const normalized = directory.replace(/%[0-9a-f]{2}/gi, (escape) => {
+      const char = String.fromCharCode(Number.parseInt(escape.slice(1), 16));
+      return /^[a-z\d._~-]$/i.test(char) ? char : escape.toUpperCase();
+    });
+    return `file://${host}${normalized}`;
   } catch {
     return null;
   }

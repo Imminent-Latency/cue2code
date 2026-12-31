@@ -48,7 +48,7 @@ import {
   CUE2CODE_REDACTION_RULES,
   computeHighlightPercentBox,
   cue2codePageInspector,
-  type InspectedElementPayload,
+  defaultCategoryForElement,
   type InspectedSemanticContext,
 } from "@/lib/page-inspector";
 import {
@@ -193,25 +193,6 @@ function mergeReportContexts(
       ...(problemTitle ? { problemTitle } : {}),
     },
   };
-}
-
-function defaultCategoryForElement(
-  selected?: InspectedElementPayload,
-): (typeof reviewCategories)[number] {
-  const region = selected?.semantic?.region ?? "";
-  if (
-    region === "coaching-message" ||
-    region === "reflection-message" ||
-    region === "evaluation" ||
-    region === "reference-help" ||
-    region === "aoc-reference-help" ||
-    region === "systemscheck-reference-help"
-  ) {
-    return "AI / Coach response";
-  }
-  if (region === "prescription") return "Poor recommendation";
-  if (region === "editor") return "Editor issue";
-  return "UI / Layout";
 }
 
 function toReportElement(

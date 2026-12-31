@@ -30,11 +30,12 @@ import {
   type AgentPortServerMessage,
   type BgRequest,
   type BgResponse,
+  type ExtensionStorageState,
   type SiteProject,
   type NativeHostRequest,
   type StartTurnMessage,
 } from "../packages/page-tools-extension/src/protocol";
-import type { PageCommentsResult } from "../packages/page-tools-extension/src/saved-comments";
+import { siteOrigin, type PageCommentsResult } from "../packages/page-tools-extension/src/saved-comments";
 import type { SavedSiteSummary } from "../packages/page-tools-extension/src/state-store";
 import { StateStore } from "../packages/page-tools-extension/src/state-store";
 import { settle, tracked } from "./page-tools-work";
@@ -109,7 +110,7 @@ function newBrowser(folders: Record<string, string> = { [SITE_A]: "/work/a", [SI
 }
 
 /** One background worker. Starting a second one on the same browser is a worker restart. */
-function startWorker(browser: Browser) {
+function startWorker(browser: Browser, os = "mac") {
   const host = portPair();
   hosts.push(host);
   const commands: { tabId: number; type: string }[] = [];
@@ -125,6 +126,7 @@ function startWorker(browser: Browser) {
     runtime: {
       id: EXTENSION_ID,
       connectNative: () => host.port,
+      getPlatformInfo: async () => ({ os }),
       onMessage: { addListener: (cb: typeof onMessage) => (onMessage = cb) },
       onConnect: { addListener: (cb: typeof onConnect) => (onConnect = cb) },
     },
@@ -198,6 +200,8 @@ function startWorker(browser: Browser) {
     pages,
     openDock,
     prompts: () => hostRequests.filter((r) => r.action === "prompt"),
+    projectRequests: () => hostRequests.filter((r) => r.action === "project"),
+    answerProject: (reqId: string, data: unknown) => host.send({ reqId, type: "project_result", data }),
     cancels: () =>
       hostRequests.flatMap((r) => (r.action === "cancel" ? [r.targetReqId] : [])),
     closedSessions: () =>
@@ -370,6 +374,34 @@ test("tabs of the same project share saved chats, and other sites and folders ne
   second.close();
   await settle();
   assert.deepEqual(bg.cancels(), ["r1"]);
+});
+
+test("a local chat and its Write folder cannot follow the tab to another directory", async () => {
+  const bg = startWorker(newBrowser({ "file://": "/work/old" }));
+  const url = "file:///work/site/index.html";
+  const origin = siteOrigin(url);
+  assert.ok(origin);
+  await bg.call(url, 1, { type: "set_origin_workspace", origin, cwd: "/work/site" });
+  const own = await bg.openDock(url, "/work/site");
+  const { chat } = await own.ask(start("own", "/work/site"));
+  bg.emit("own", { type: "done", status: "completed" });
+  await settle();
+
+  const sibling = await bg.openDock("file:///work/site/help.html", "/work/site", 2);
+  assert.deepEqual(sibling.list()?.map(({ id }) => id), [chat.id]);
+
+  const otherUrl = "file:///work/site-other/index.html";
+  bg.updateTab(1, otherUrl, "loading");
+  const other = await bg.openDock(otherUrl, "");
+  await other.ask({ type: "open_chat", chatId: chat.id });
+  assert.deepEqual(other.list(), []);
+  assert.notEqual(other.latest().chat.id, chat.id);
+  await other.ask(start("other", "/work/site"));
+  assert.match(other.refusal() ?? "", /choose this site's project folder/i);
+  assert.deepEqual(bg.prompts().map(({ reqId }) => reqId), ["own"]);
+
+  const root = await bg.call<ExtensionStorageState>("file:///index.html", 3, { type: "get_storage_state" });
+  assert.equal(root.folder, "", "a root file cannot use the old global workspace");
 });
 
 test("switching chats keeps the agent working and each chat's unsent message", async () => {
@@ -738,6 +770,39 @@ test("what was typed before the site had a folder moves to its first folder", as
   assert.equal(moved.latest().chat.id, chat.id);
   assert.equal(moved.latest().view.draft, "Fix the header");
   assert.deepEqual(moved.list(), [], "a chat about another project does not move");
+});
+
+test("local project discovery only accepts a Git root that contains the UNC page", async () => {
+  const bg = startWorker(newBrowser({}), "win");
+  const url = "file://127.0.0.1/share/docs%20and%20demos/index.html";
+  const answer = bg.call<SiteProject>(url, 1, { type: "find_project" });
+  await settle();
+  const request = bg.projectRequests().at(-1);
+  assert.ok(request?.op === "findProject" && "folder" in request.input);
+  assert.equal(request.input.folder, "//127.0.0.1/share/docs and demos/");
+
+  bg.answerProject(request.reqId, { project: "C:\\share\\docs and demos" });
+  const found = await answer;
+  assert.equal(found.folder, "");
+  assert.match(found.problem ?? "", /choose a project folder/i);
+  const storage = await bg.call<ExtensionStorageState>(url, 1, { type: "get_storage_state" });
+  assert.equal(storage.folder, "");
+
+  const retry = bg.call<SiteProject>(url, 1, { type: "find_project" });
+  await settle();
+  const again = bg.projectRequests().at(-1);
+  assert.ok(again?.op === "findProject" && again.reqId !== request.reqId);
+  const project = "\\\\127.0.0.1\\share\\";
+  bg.answerProject(again.reqId, { project });
+  await settle();
+  const web = bg.projectRequests().at(-1);
+  assert.ok(web?.op === "webFolders");
+  bg.answerProject(web.reqId, { folders: [] });
+  assert.equal((await retry).folder, project);
+  assert.equal(
+    (await bg.call<ExtensionStorageState>(url, 1, { type: "get_storage_state" })).folder,
+    project,
+  );
 });
 
 test("a site without a folder says when the host is gone", async () => {

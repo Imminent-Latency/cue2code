@@ -74,6 +74,10 @@ files:
   - packages/page-tools-extension/src/web-folder-row.tsx
   - packages/page-tools-extension/src/overlay-ui.tsx
   - packages/page-tools-extension/src/content.tsx
+  - packages/page-tools-extension/src/field-page.ts
+  - packages/page-tools-extension/src/private-field.tsx
+  - packages/page-tools-extension/src/private-field-link.ts
+  - packages/page-tools-extension/src/screenshot-redaction.ts
   - packages/page-tools-extension/src/options.tsx
   - packages/page-tools-extension/scripts/build.mjs
   - packages/page-tools-extension/scripts/install-native-host.mjs
@@ -89,7 +93,7 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-28
+last_updated: 2026-12-31
 status: active
 tags:
   - doctrack/type/feature
@@ -146,7 +150,7 @@ flowchart TD
 - `lib/agent-activity.ts`, `lib/agent-activity-types.ts`, `app/api/agent/activity/route.ts`, `components/agent-activity.tsx` — Live activity projection, delivery/phase gating, and polling UI
 - `lib/ai-feedback.ts`, `lib/ai-feedback-types.ts`, `app/api/feedback/route.ts`, `components/feedback/{index.ts,ai-feedback-prompt.tsx,ai-feedback-view.tsx}` — Human feedback ratings, JSONL eval export, and feedback UI
 - `lib/page-inspector.ts`, `components/report-problem.tsx` — Global page snapshot, DOM picker, user-facing "Report a problem" / "Suggest a feature" modal, and `page-report` submission.
-- `packages/page-tools-extension/**` — Standalone Chrome MV3 extension ("Interactive Agentic UX Tools") and Native Messaging ACP host.
+- `packages/page-tools-extension/**` contains the Chrome extension and its local host. The extension isolates text entry in its own frames and masks protected content before it saves feedback pictures.
 - `lib/review-flags.ts`, `lib/review-flag-types.ts`, `app/api/review-flags/route.ts`, `components/review-flags.tsx` — Problem report & review flag store, screenshot file serving, and browser UI
 - `components/agents-hub.tsx`, `components/agent-diagnostics.tsx`, `components/usage-diagnostics.tsx`, `components/workflow-trace-visuals.tsx` — `/agents/...` hub, trace viewer, usage analytics, and SVG visualizations
 

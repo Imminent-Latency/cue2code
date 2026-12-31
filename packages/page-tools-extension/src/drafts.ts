@@ -254,7 +254,7 @@ Rules:
 - Prefer the page's own classes and CSS variables, so drafts look like they belong there.
 - Allowed attributes: ${[...ATTRIBUTES].join(", ")}.
 - Allowed tags: ${[...TAGS].join(", ")}.
-- Nothing may load from a URL, and scripts are not possible. \`move\` shows a copy that does not react to clicks.
+- Drafts do not add resource URLs or run scripts. \`move\` shows a non-interactive copy and leaves out custom elements, frames, media, and what is typed in form fields. Images can only show pixels the page has already loaded.
 - One draft holds all its changes. It does not build on another draft unless you repeat those changes.`;
 
 /** What the agent is told in front of the user's request. */

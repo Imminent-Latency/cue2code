@@ -10,6 +10,7 @@ import {
   EXTENSION_ID,
   EXTENSION_NAME,
   EXTENSION_PUBLIC_KEY,
+  SETTINGS_PAGE,
 } from "../src/manifest-data.mjs";
 
 export function deriveExtensionId(base64PublicKey = EXTENSION_PUBLIC_KEY) {
@@ -151,6 +152,28 @@ const OPTIONS_HTML = `<!doctype html>
 </html>
 `;
 
+const FIELD_HTML = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Text box</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+      /* Chrome gives the pages of extensions a font of their own. */
+      body { font: inherit; }
+      input, textarea {
+        display: block; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0;
+        border: 0; outline: 0; background: transparent; color: inherit; font: inherit; resize: none;
+      }
+      ::placeholder { color: var(--hint); opacity: 1; font-weight: 400; }
+    </style>
+  </head>
+  <body>
+    <script type="module" src="./field.js"></script>
+  </body>
+</html>
+`;
+
 export async function buildExtension({ outDir = DIST_DIR } = {}) {
   await rm(outDir, { recursive: true, force: true });
   await mkdir(path.join(outDir, "icons"), { recursive: true });
@@ -196,6 +219,12 @@ export async function buildExtension({ outDir = DIST_DIR } = {}) {
       format: "esm",
       outfile: path.join(outDir, "options.js"),
     }),
+    esbuild.build({
+      ...common,
+      entryPoints: [path.join(PKG_ROOT, "src/field-page.ts")],
+      format: "esm",
+      outfile: path.join(outDir, "field.js"),
+    }),
   ]);
 
   const manifest = buildExtensionManifest();
@@ -203,7 +232,8 @@ export async function buildExtension({ outDir = DIST_DIR } = {}) {
     path.join(outDir, "manifest.json"),
     JSON.stringify(manifest, null, 2) + "\n",
   );
-  await writeFile(path.join(outDir, "options.html"), OPTIONS_HTML);
+  await writeFile(path.join(outDir, SETTINGS_PAGE), OPTIONS_HTML);
+  await writeFile(path.join(outDir, "field.html"), FIELD_HTML);
 
   for (const size of [16, 32, 48, 128]) {
     await writeFile(

@@ -20,10 +20,12 @@ import { EXTENSION_ID } from "../packages/page-tools-extension/src/manifest-data
 import type { BgRequest, BgResponse } from "../packages/page-tools-extension/src/protocol";
 import {
   needsSending,
+  siteOrigin,
   type PageCommentsResult,
   type SavedAnnotation,
   type SavedComment,
 } from "../packages/page-tools-extension/src/saved-comments";
+import type { PageMarksResult } from "../packages/page-tools-extension/src/saved-marks";
 import type { SelectionShot } from "../packages/page-tools-extension/src/selection-shots";
 import {
   StateStore,
@@ -87,6 +89,8 @@ function startBackground() {
     fromPage: (url: string, incognito = false) =>
       sendFrom({ url, tab: { id: 1, incognito } }),
     fromSettings: sendFrom({ url: `chrome-extension://${EXTENSION_ID}/options.html` }),
+    fromExtensionPage: (page: string) =>
+      sendFrom({ url: `chrome-extension://${EXTENSION_ID}/${page}`, tab: { id: 1 } }),
   };
 }
 
@@ -119,6 +123,21 @@ function saveRequest(
 
 const listPage = (send: <T>(req: BgRequest) => Promise<T>, page: string) =>
   send<PageCommentsResult>({ type: "get_page_comments", page });
+
+test("only the settings page has settings rights, not the text box page that sites can load", async () => {
+  const bg = startBackground();
+  await bg.fromSettings({ type: "get_saved_sites" });
+  await bg.fromExtensionPage("options.html#agents")({ type: "get_saved_sites" });
+  for (const page of ["field.html", "field.html#options.html", "field.html?/options.html"]) {
+    const send = bg.fromExtensionPage(page);
+    await assert.rejects(send({ type: "get_saved_sites" }), /Extension Settings/, page);
+    await assert.rejects(
+      send({ type: "save_ui_prefs", prefs: { layout: "sidebar" } }),
+      /Extension Settings/,
+      page,
+    );
+  }
+});
 
 test("comments belong to the site Chrome reports, and to one project folder", async () => {
   const bg = startBackground();
@@ -157,6 +176,53 @@ test("comments belong to the site Chrome reports, and to one project folder", as
     new Set((await listPage(a, "/x")).comments.map((c) => c.annotation.comment)),
     new Set(["edited in an old tab", "late"]),
   );
+});
+
+test("local comments are shared only within a file's directory", async () => {
+  const bg = startBackground();
+  const url = "file:///work/local%20site/index.html";
+  const origin = siteOrigin(url);
+  assert.ok(origin);
+  const a = bg.fromPage(url);
+  await a(saveRequest(comment("local", "from this project", url)));
+  await a({ type: "set_origin_workspace", origin, cwd: "/work/local site" });
+
+  const same = bg.fromPage("file:///work/%6Cocal%20site/help.html");
+  assert.equal((await listPage(same, "/work/local%20site/help.html")).otherPages, 1);
+  for (const other of [
+    "file:///work/local%20site-other/index.html",
+    "file:///work/local%20site/vendor/index.html",
+  ]) {
+    assert.deepEqual(await listPage(bg.fromPage(other), pageKey(url)), {
+      persistent: true, folder: "", comments: [], otherPages: 0,
+    });
+  }
+});
+
+test("a root file does not see comments or regions saved under the old global file key", async () => {
+  const bg = startBackground();
+  const url = "file:///index.html";
+  const page = pageKey(url);
+  const oldSite = { origin: "file://", folder: "" };
+  await bg.store.save({ site: oldSite, comment: { annotation: comment("legacy", "old", url), page } });
+  await bg.store.saveMark(oldSite, page, {
+    id: "old-region",
+    kind: "region",
+    createdAt: 1,
+    anchor: { origin: { x: 0, y: 0 } },
+    data: {
+      id: "old-region",
+      number: 1,
+      url,
+      rect: { x: 0, y: 0, width: 10, height: 10 },
+      components: [],
+      createdAt: 1,
+    },
+  });
+
+  const send = bg.fromPage(url);
+  assert.deepEqual((await listPage(send, page)).comments, []);
+  assert.deepEqual((await send<PageMarksResult>({ type: "get_page_marks", page })).marks, []);
 });
 
 test("incognito pages store nothing, and only Settings can list or clear sites", async () => {

@@ -243,6 +243,7 @@ async function startBrowser(
   const chrome = {
     runtime: {
       id: EXTENSION_ID,
+      getPlatformInfo: async () => ({ os: "mac" }),
       connectNative: () => ({
         postMessage: (msg: unknown) => void runtime.handleMessage(structuredClone(msg)),
         onMessage: toBackground.event,

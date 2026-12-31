@@ -55,6 +55,10 @@ files:
   - packages/page-tools-extension/src/web-folder-row.tsx
   - packages/page-tools-extension/src/overlay-ui.tsx
   - packages/page-tools-extension/src/content.tsx
+  - packages/page-tools-extension/src/field-page.ts
+  - packages/page-tools-extension/src/private-field.tsx
+  - packages/page-tools-extension/src/private-field-link.ts
+  - packages/page-tools-extension/src/screenshot-redaction.ts
   - packages/page-tools-extension/src/options.tsx
   - packages/page-tools-extension/scripts/build.mjs
   - packages/page-tools-extension/scripts/install-native-host.mjs
@@ -70,9 +74,11 @@ files:
   - tests/page-tools-copies.test.ts
   - tests/page-tools-acp-host.test.ts
   - tests/page-tools-overlay.test.ts
+  - tests/page-tools-private-field.test.ts
+  - e2e/page-tools-chromium.spec.ts
   - tests/page-tools-marks.test.ts
   - tests/page-tools-work.ts
-last_updated: 2026-12-28
+last_updated: 2026-12-31
 status: active
 tags:
   - doctrack/type/component
@@ -108,10 +114,10 @@ flowchart LR
 ## Modules
 - `packages/page-tools-extension/src/manifest-data.mjs` — Deterministic RSA-2048 keypair (`EXTENSION_ID = gijioihbcipojemjdpgkbhmfkfofaocb`), MV3 manifest builder (`activeTab`, `scripting`, `storage`, `unlimitedStorage`, `nativeMessaging`), and `NATIVE_HOST_NAME = com.page_tools.acp`. The host permission is `<all_urls>`, because Chrome takes pictures of a tab the user did not click the icon in only with that one.
 - `packages/page-tools-extension/src/main-probe.ts` & `packages/page-tools-extension/src/probe-bridge.ts` — `MAIN`-world React fiber (`__reactFiber$`, `_debugSource`, `_debugStack`) and sourcemap resolver bridged synchronously and asynchronously to the `ISOLATED` content script via `@cue2code/page-tools`'s `FrameworkInspectorHooks`.
-- `packages/page-tools-extension/src/background.ts` — On-demand `chrome.scripting.executeScript` injection, `chrome.tabs.captureVisibleTab` JPEG screenshots, extension-origin-only A2A credential writes (`chrome.storage.session`) with service-worker-only secret hydration on A2A turns, direct A2A discovery + SSE streaming, and Native Messaging ACP port multiplexing.
+- `packages/page-tools-extension/src/background.ts` injects the tools, captures pictures, discovers A2A agents and routes local agent messages. Only Settings can save A2A credentials. The worker reads them from `chrome.storage.session` when it sends a request.
 - `packages/page-tools-extension/src/content.tsx`, `overlay-ui.tsx`, `agent-dock.tsx`, `overlay.css.ts`, `markdown-lite.tsx`, `options.tsx` — Closed-Shadow-DOM unified bottom chat composer dock (`Interact`, `Comment` with hover + parent climb, `Sketch`), expandable thread/pins/region/workspace panels, minimize pill, trusted-event Send/permission guards, and extension-owned `options.tsx` for isolated A2A credentials.
 - `packages/page-tools-extension/src/dock-layout.ts` — `UiPreferences` and the geometry for both layouts. A floating position is `x` plus the distance from the nearest top or bottom edge, and panels open away from that edge. `highlightOnHover` outlines components in Comment and is off by default. `Shift+Click` still outlines the picked parent.
-- `content.tsx` stops key and clipboard events at the shadow root. Page capture listeners still run first. Removing the host closes the old overlay after an extension reload. `overlay-ui.tsx` focuses the comment editor on each pin change and shields its `focusin` event from document focus traps.
+- Removing the host closes the old overlay after an extension reload. `overlay-ui.tsx` focuses the comment editor on each pin change.
 - Layout controls in `agent-dock.tsx` — Dragging the grip to within 20px of a side edge docks the sidebar (340 to 720px wide, at most half the window). Pulling the sidebar grip 48px inward floats it again, double-clicking the floating grip resets its position, and `⌘/Ctrl+Shift+.` switches layouts.
 - `packages/page-tools-extension/src/page-anchor.ts` — `anchorOffset` keeps regions and sketches on their content, and an ancestor takes over when a re-render removes the element. `visibleMarkRect` stops pictures of hidden content. `isPointShown` hides a pin while its component is closed or scrolled away. `overlay-ui.tsx` checks again after DOM changes, at most every 100 ms.
 - Dock controls in `agent-dock.tsx` — Both layouts show only a More menu (native popover) and close. The rest lives in the menu, which opens toward the free side of a floating dock. The sidebar header adds the agent picker and New session. It has no view tabs: context chips open comments and regions, and the conversation is the resting view.
@@ -124,7 +130,11 @@ flowchart LR
 
 ## Page scripts and the overlay
 
-- `packages/page-tools-extension/src/clipboard.ts` & `overlay-events.ts` — `copyToClipboard()` says whether the text was copied. `trustedListener()` ignores events that a page script made, for listeners outside the shadow root.
+- A closed shadow root still lets page listeners see key and paste events. `PrivateField` puts each editor in an extension frame instead. `FieldLinks` pairs it once with the content script in the same tab. A frame the site loads itself stays empty. The worker refuses requests from the frame.
+- `field-page.ts` handles typing and text composition. It forwards user shortcuts over the paired port. `copyToClipboard()` reports whether a copy succeeded. `trustedListener()` ignores events the page dispatched.
+- `captureRedactedScreenshot()` hides password inputs and `[data-page-tool-redact="block"]` before Chrome reads the pixels. It scans open shadow roots and same-origin frames. It hides frames it cannot read. It discards unstable captures and paints masks before the tools crop or save a feedback picture.
+- Unmarked fields and closed shadow roots can still contain private text. Local version comparisons use separate pictures that the tools do not attach to messages.
+- `e2e/page-tools-chromium.spec.ts` checks field isolation, reload, agent consent and screenshot pixels. `tests/page-tools-private-field.test.ts` checks pairing and cleanup.
 
 ## Tooltips
 
@@ -167,6 +177,10 @@ Regions and drawings are saved like comments, for one page and project folder. T
 - A drawing counts as sent only when it was visible in the screenshot.
 
 ## What a message contains
+
+`shareableUrl()` omits the login, query and fragment. The path remains visible and goes to the agent. The user can add the exact fragment shown on the current page. Comments on other pages omit their fragments.
+
+If an A2A card names another origin, the dock and Settings show the address before saving. The worker requires confirmation of that exact address. It refuses credentials across origins. Existing agents keep their saved destinations.
 
 `packages/page-tools-extension/src/dock-send.ts` decides this without React. `planSend()` says what is new for the agent and whether Send is possible, for the button and for Enter. `composeMessage()` builds the message after pictures are ready, and lists what counts as sent. `handleSend` in `agent-dock.tsx` stops when the chat, folder or page changed while it waited.
 
@@ -237,7 +251,7 @@ A site has a project folder of its own or none. There is no default folder, beca
 - A folder that the user saved always stays. A folder that was found follows the server the next time the tools open, unless an agent still works in it. `pt_ext_found_folders_v1` remembers which ones were found.
 - Send looks up the server again. When it runs from another project, the folder panel asks once which project agents may change, and nothing is sent before the answer. `keep_project` remembers it.
 - A name such as `shop.localhost` can lead to a proxy, whose folder says nothing about the site. The project is then only suggested, and there is no warning about another project.
-- All files have the same origin, so `siteOrigin()` uses the folder of a page opened from disk as its site. Its project is the Git repository around it.
+- `siteOrigin()` uses the directory URL for files on disk. Subdirectories do not inherit a folder choice. Automatic discovery accepts only a Git root that contains the directory. Settings can delete old data under `file://`, but the tools never assign it to another site.
 - An agent can write to the folder without another click. A folder outside Git is therefore only suggested. The whole home folder, a chat's separate copy, two projects on one port, and a port passed on by Docker or SSH are refused.
 - `folderProblem()` in `dock-send.ts` turns off Send for local agents until there is a folder. `ChatManager` refuses the turn as well.
 - The site's first folder takes over the chat on screen. `DraftScope` in `chat-state.ts` keeps what the user types meanwhile. The text belongs to the last chat that arrived, so text of one project never ends up in another.
@@ -296,7 +310,7 @@ The project folder is where the agent works. The web folder is the part of it th
 | `packages/page-tools-extension/src/draft-bar.tsx` | Switches between the page and its drafts, and starts building one. |
 
 - The message is always read-only, and that does not change the chat's own permission.
-- `DraftPage` never moves an element of the page. It hides the original and shows a copy, because React fails when its elements are somewhere else.
+- `DraftPage` keeps the original in place for React. It builds an inert copy from allowed tags and styles, without protected elements or field values. The draft bar reports incomplete changes.
 - A draft that the page keeps undoing is switched off after 25 tries in 10 seconds.
 - "Build draft" is a message of its own. Text and marks in the dock wait for the next Send.
 

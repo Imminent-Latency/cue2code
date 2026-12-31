@@ -98,8 +98,8 @@ export type BgRequest =
   | { type: "get_storage_state" }
   | { type: "set_origin_workspace"; origin: string; cwd: string }
   | { type: "delete_origin_workspace"; origin: string }
-  /** An added agent keeps its address. Changing it means removing and adding it again. */
-  | { type: "add_a2a_target"; target: A2aAgentTarget }
+  /** `confirmedRpcUrl` names the exact cross-origin address the user accepted. */
+  | { type: "add_a2a_target"; target: A2aAgentTarget; confirmedRpcUrl?: string }
   | { type: "remove_a2a_target"; id: string }
   | { type: "save_ui_prefs"; prefs: Partial<UiPreferences> }
   | { type: "discover_a2a"; url: string; auth?: AgentAuthConfig }

@@ -938,20 +938,23 @@ export class PageToolsController<
     );
   }
 
+  /** What Escape does, for hosts whose text boxes keep their keys to themselves. */
+  escapeWorkspace = (): void => {
+    if (this.onEscape?.()) return;
+    if (this.state.activeAnnotationId) {
+      this.setActiveAnnotation(null, { discardPreviousIfEmpty: true });
+    } else {
+      this.cancel();
+    }
+  };
+
   private bindWorkspaceListeners(): void {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isTrusted === false) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        if (this.onEscape?.()) {
-          return;
-        }
-        if (this.state.activeAnnotationId) {
-          this.setActiveAnnotation(null, { discardPreviousIfEmpty: true });
-        } else {
-          this.cancel();
-        }
+        this.escapeWorkspace();
         return;
       }
       if (

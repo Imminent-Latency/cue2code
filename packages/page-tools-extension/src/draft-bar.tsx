@@ -27,11 +27,11 @@ export function DraftBar({
   const notes = shown
     ? [
         result.gaveUp && "The page keeps changing these parts back, so the draft is off.",
-        !result.gaveUp && total > 0 && result.missed === total && "Nothing on this page matches this draft.",
         !result.gaveUp &&
           result.missed > 0 &&
-          result.missed < total &&
-          `${result.missed} of ${total} changes found nothing to change on this page.`,
+          (total === 1
+            ? "This change could not be shown in full."
+            : `${result.missed} of ${total} changes could not be shown in full.`),
         shown.refused > 0 &&
           `${shown.refused} ${shown.refused === 1 ? "change was" : "changes were"} left out, because drafts cannot load files or run code.`,
       ].filter(Boolean)

@@ -7,6 +7,7 @@ import {
   type RedactableNode,
   type RedactionRule,
 } from "@cue2code/page-tools";
+import type { reviewCategories } from "./review-flag-types";
 
 export type { HighlightPercentBox, InspectedRect };
 export { computeHighlightPercentBox };
@@ -50,12 +51,15 @@ export function extractSemanticReportContext(
   let found = false;
 
   while (cur) {
-    if (cur instanceof HTMLElement) {
-      const ds = cur.dataset;
-      if (!semantic.region && ds.reportRegion) {
-        semantic.region = ds.reportRegion;
+    if (!semantic.region) {
+      const region = cur.getAttribute("data-report-region");
+      if (region) {
+        semantic.region = region;
         found = true;
       }
+    }
+    if (cur instanceof HTMLElement) {
+      const ds = cur.dataset;
       if (!semantic.label && ds.reportLabel) {
         semantic.label = ds.reportLabel;
         found = true;
@@ -94,10 +98,31 @@ export function extractSemanticReportContext(
   return found ? semantic : undefined;
 }
 
+export function defaultCategoryForElement(
+  selected?: InspectedElementPayload,
+): (typeof reviewCategories)[number] {
+  const region = selected?.semantic?.region ?? "";
+  if (
+    region === "coaching-message" ||
+    region === "reflection-message" ||
+    region === "evaluation" ||
+    region === "reference-help" ||
+    region === "aoc-reference-help" ||
+    region === "systemscheck-reference-help"
+  ) {
+    return "AI / Coach response";
+  }
+  if (region === "prescription") return "Poor recommendation";
+  if (region === "editor") return "Editor issue";
+  return "UI / Layout";
+}
+
 export const cue2codePageInspector = createPageInspector<InspectedSemanticContext>({
   overlaySelector: CUE2CODE_OVERLAY_SELECTOR,
   labelAttributes: ["data-report-label", "data-page-tool-label"],
   componentAttributes: ["data-page-tool-component", "data-report-region"],
+  // Start at the innermost box and inherit its context rather than jumping to a marked ancestor.
+  maxHighLevelAreaRatio: 0,
   ignoreClassPrefixes: ["m_"],
   redactionRules: CUE2CODE_REDACTION_RULES,
   redactedAttribute: CUE2CODE_REDACTED_ATTRIBUTE,

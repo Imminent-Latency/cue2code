@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.1.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-16
+last_updated: 2026-12-31
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -545,6 +545,10 @@ flowchart TD
 | packages/page-tools-extension/src/tooltip.tsx              | diagnostics-feedback-and-reports | page-tools-extension              |
 | packages/page-tools-extension/src/make-menu.tsx            | diagnostics-feedback-and-reports | page-tools-extension              |
 | packages/page-tools-extension/src/field.tsx                | diagnostics-feedback-and-reports | page-tools-extension              |
+| packages/page-tools-extension/src/field-page.ts            | diagnostics-feedback-and-reports | page-tools-extension              |
+| packages/page-tools-extension/src/private-field.tsx        | diagnostics-feedback-and-reports | page-tools-extension              |
+| packages/page-tools-extension/src/private-field-link.ts    | diagnostics-feedback-and-reports | page-tools-extension              |
+| packages/page-tools-extension/src/screenshot-redaction.ts  | diagnostics-feedback-and-reports | page-tools-extension              |
 | packages/page-tools-extension/native-host/web-folders.mjs  | diagnostics-feedback-and-reports | page-tools-extension              |
 | packages/page-tools-extension/src/web-folder.ts            | diagnostics-feedback-and-reports | page-tools-extension              |
 | packages/page-tools-extension/src/web-folder-row.tsx       | diagnostics-feedback-and-reports | page-tools-extension              |
@@ -698,6 +702,8 @@ flowchart TD
 | tests/page-tools-copies.test.ts                             | diagnostics-feedback-and-reports  | page-tools-extension             |
 | tests/page-tools-acp-host.test.ts                           | diagnostics-feedback-and-reports  | page-tools-extension             |
 | tests/page-tools-overlay.test.ts                            | diagnostics-feedback-and-reports  | page-tools-extension             |
+| tests/page-tools-private-field.test.ts                      | diagnostics-feedback-and-reports  | page-tools-extension             |
+| e2e/page-tools-chromium.spec.ts                             | diagnostics-feedback-and-reports  | page-tools-extension             |
 | tests/page-tools-marks.test.ts                              | diagnostics-feedback-and-reports  | page-tools-extension             |
 | tests/page-tools-work.ts                                    | diagnostics-feedback-and-reports  | page-tools-extension             |
 | tools/mirror-diagnostic-bundles.ts                          | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |

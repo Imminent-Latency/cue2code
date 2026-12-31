@@ -728,6 +728,50 @@ test("buildComponentChain skips layout shells, collapses same-box wrappers, and 
   }
 });
 
+test("component picks stay on the clicked control or card in nested layouts", (t) => {
+  const viewport = { width: 1280, height: 800 };
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  t.after(() => {
+    if (previousDocument) Object.defineProperty(globalThis, "document", previousDocument);
+    else Reflect.deleteProperty(globalThis, "document");
+  });
+  const inspector = createPageInspector();
+
+  const cases = [
+    { name: "chat", shell: "main", shellWidth: 900, hitTag: "button", markCard: true },
+    { name: "dashboard", shell: "section", shellWidth: 1150, hitTag: "h3", markCard: false },
+    { name: "dialog", shell: "dialog", shellWidth: 640, hitTag: "em", markCard: false },
+  ];
+  for (const { name, shell, shellWidth, hitTag, markCard } of cases) {
+    const hit = withRect(new MockEl({ tagName: hitTag, textContent: "Start session" }), {
+      x: 90, y: 140, width: 160, height: 30,
+    });
+    const card = withRect(new MockEl({
+      tagName: "section",
+      className: "card",
+      attrs: markCard ? { "data-page-tool-component": "SessionCard" } : undefined,
+      children: [hit],
+    }), { x: 64, y: 100, width: 420, height: 220 });
+    const panel = withRect(new MockEl({ tagName: "div", className: "panel", children: [card] }), {
+      x: 48, y: 72, width: shellWidth - 50, height: 510,
+    });
+    const container = withRect(new MockEl({ tagName: shell, children: [panel] }), {
+      x: 24, y: 40, width: shellWidth, height: 580,
+    });
+    const body = new MockEl({ tagName: "body", children: [container] });
+    const html = new MockEl({ tagName: "html", children: [body] });
+    Object.defineProperty(globalThis, "document", {
+      configurable: true,
+      value: { documentElement: html, body, elementsFromPoint: () => [hit, card, panel, container] },
+    });
+
+    const result = inspector.getComponentChainAtPoint(100, 150, undefined, viewport);
+    assert.ok(result, name);
+    assert.equal(result.chain[result.defaultIndex], markCard ? card : hit, `${name}: default pick`);
+    assert.equal(result.chain.at(-1), hit, `${name}: deepest pick`);
+  }
+});
+
 test("PageToolsController supports high-level hover, Cmd/Ctrl+Click drill-in, Shift+Click ascend, and plain click selection", async () => {
   const withRect = (
     el: MockEl,
@@ -755,7 +799,7 @@ test("PageToolsController supports high-level hover, Cmd/Ctrl+Click drill-in, Sh
   const card = withRect(
     new MockEl({
       tagName: "section",
-      attrs: { "data-page-tool-label": "Problem card" },
+      attrs: { "data-page-tool-label": "Problem card", "data-page-tool-component": "ProblemCard" },
     }),
     { x: 40, y: 80, width: 500, height: 300 },
   );
@@ -1187,13 +1231,13 @@ test("PageToolsController workspace work mode manages tools, shortcuts, pins, au
     const { fakeWin, fakeDoc, dispatch, bodyClasses } = makeFakeWindow();
     const detach = controller.attachWindow(fakeWin, fakeDoc);
 
-    // Enters workspace work mode directly with cursor tool (high-level component selection).
+    // The cursor starts at the hit because the header has a label but no component marker.
     controller.startMode("suggestion");
     assert.equal(controller.getState().phase, "workspace");
     assert.equal(controller.getState().activeTool, "cursor");
     assert.equal(bodyClasses.has("page-tool-picking-active"), true);
     const cursorPin = controller.addAnnotationAtPoint(100, 70);
-    assert.equal(cursorPin.element?.tagName, "section");
+    assert.equal(cursorPin.element?.label, "Save draft");
     controller.removeAnnotation(cursorPin.id);
 
     // Keyboard shortcuts switch tools: 3 -> comment (clears hover state), 1 -> browse, 3 -> comment.

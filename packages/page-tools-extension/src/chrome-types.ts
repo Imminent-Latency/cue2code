@@ -66,6 +66,7 @@ export type ChromeApi = {
     sendMessage: <T = unknown>(message: unknown) => Promise<T>;
     connect: (connectInfo?: { name?: string }) => ChromePort;
     connectNative: (application: string) => ChromePort;
+    getURL: (path: string) => string;
     openOptionsPage?: () => Promise<void>;
     getPlatformInfo?: () => Promise<unknown>;
     onMessage: {
@@ -82,6 +83,10 @@ export type ChromeApi = {
     };
   };
   tabs: {
+    /** The tab of the page or frame that asks. */
+    getCurrent: () => Promise<ChromeTab | undefined>;
+    /** Opens a port to the content scripts of one frame. */
+    connect: (tabId: number, info: { name: string; frameId: number }) => ChromePort;
     onRemoved?: { addListener: (cb: (tabId: number) => void) => void };
     onUpdated?: {
       addListener: (cb: TabUpdateListener) => void;

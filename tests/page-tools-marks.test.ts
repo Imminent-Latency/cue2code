@@ -1,6 +1,10 @@
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { chromium } from "playwright";
 import { EMPTY_CHAT } from "../packages/page-tools-extension/src/chat-state";
 import { versionsProblem } from "../packages/page-tools-extension/src/agent-dock";
 import {
@@ -8,6 +12,7 @@ import {
   planSend,
   type SendInput,
 } from "../packages/page-tools-extension/src/dock-send";
+import type { DraftPage, DraftResult } from "../packages/page-tools-extension/src/draft-page";
 import {
   buildDraftPrompt,
   draftPrompt,
@@ -460,6 +465,175 @@ test("a draft can only make changes that load nothing and run nothing", () => {
   });
   const endless = { op: "insert", to: "b", position: "end", element: { tag: "ul", children: Array(300).fill({ tag: "li" }) } };
   assert.equal(splitAnswer(block([{ changes: [endless] }])).drafts[0]?.refused, 1);
+});
+
+declare global {
+  interface Window {
+    DraftTest: { DraftPage: typeof DraftPage };
+    DraftTestSession: { draftPage: DraftPage; results: DraftResult[] };
+  }
+}
+
+test("a moved draft shows only inert content and restores the original page", {
+  skip: !existsSync(chromium.executablePath()) && "Playwright Chromium is not installed",
+}, async (t) => {
+  const { outputFiles: [script] } = await build({
+    entryPoints: [fileURLToPath(new URL("../packages/page-tools-extension/src/draft-page.ts", import.meta.url))],
+    bundle: true,
+    format: "iife",
+    globalName: "DraftTest",
+    write: false,
+  });
+  assert.ok(script);
+  const browser = await chromium.launch({ executablePath: chromium.executablePath() });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(`
+    <draft-widget id="widget"></draft-widget>
+    <iframe id="frame" srcdoc="<p>Frame</p>"></iframe>
+    <button id="custom-button" is="draft-button">Custom button</button>
+    <section id="card" class="card" style="padding: 7px; background-image: var(--unavailable)">
+      <draft-widget></draft-widget>
+      <iframe srcdoc="<p>Nested frame</p>"></iframe>
+      <video controls></video>
+      <p data-page-tool-redact="block">Hidden text</p>
+      <form action="/send"><input name="code" value="typed" placeholder="Code"><textarea>private</textarea><button formaction="/other">Submit</button></form>
+      <a href="#card" onclick="return false">Link text</a>
+      <svg viewBox="0 0 12 12"><path d="M0 0L12 12" stroke="red"></path></svg>
+      <img alt="Already loaded">
+    </section>
+    <p id="ordinary" class="words" data-pt-draft-target="site-mark">Ordinary <strong>content</strong></p>
+    <main></main>
+  `);
+  await page.addScriptTag({ content: script.text });
+  const actual = await page.evaluate(async () => {
+    let constructions = 0;
+    let connections = 0;
+    customElements.define("draft-widget", class extends HTMLElement {
+      constructor() {
+        super();
+        constructions += 1;
+      }
+      connectedCallback() { connections += 1; }
+    });
+    customElements.define("draft-button", class extends HTMLButtonElement {
+      constructor() {
+        super();
+        constructions += 1;
+      }
+      connectedCallback() { connections += 1; }
+    }, { extends: "button" });
+    const originalImage = document.querySelector("img");
+    const seed = document.createElement("canvas");
+    seed.width = seed.height = 1;
+    const paint = seed.getContext("2d");
+    if (!originalImage || !paint) throw new Error("Cannot prepare the original image.");
+    paint.fillStyle = "#00ff00";
+    paint.fillRect(0, 0, 1, 1);
+    originalImage.src = seed.toDataURL();
+    await originalImage.decode();
+
+    const before = document.body.innerHTML;
+    const sheetCount = document.adoptedStyleSheets.length;
+    const initialConstructions = constructions;
+    const initialConnections = connections;
+    const results: DraftResult[] = [];
+    const draftPage = new window.DraftTest.DraftPage((result) => results.push(result));
+    window.DraftTestSession = { draftPage, results };
+    draftPage.show({
+      id: "move",
+      number: 1,
+      name: "Move",
+      idea: "",
+      refused: 0,
+      changes: ["#widget", "#frame", "#custom-button", "#card", "#ordinary"].map((selector) => ({
+        op: "move", selector, to: "main", position: "end",
+      })),
+    });
+
+    const card = document.querySelector<HTMLElement>("main .card");
+    const link = card?.querySelector("a");
+    const pixels = card?.querySelector("canvas")?.getContext("2d")?.getImageData(0, 0, 1, 1).data;
+    const original = document.querySelector("#ordinary");
+    const view = {
+      started: [constructions - initialConstructions, connections - initialConnections],
+      activeCopies: document.querySelectorAll("main :is(draft-widget, iframe, [is], video, img)").length,
+      skippedOriginals: ["#widget", "#frame", "#custom-button"].map((selector) => {
+        const source = document.querySelector(selector);
+        return source !== null && getComputedStyle(source).display !== "none";
+      }),
+      originalHidden: original !== null && getComputedStyle(original).display === "none",
+      words: document.querySelector("main .words")?.innerHTML,
+      form: card?.querySelector("form")?.outerHTML,
+      hasProtectedText: card?.textContent?.includes("Hidden text"),
+      padding: card?.style.padding,
+      background: card?.style.backgroundImage,
+      link: link ? [link.textContent, link.getAttribute("href"), link.getAttribute("onclick")] : null,
+      stroke: card?.querySelector("svg path")?.getAttribute("stroke"),
+      image: pixels ? [...pixels] : null,
+    };
+    draftPage.show(null);
+    return {
+      view,
+      results,
+      restored: document.body.innerHTML === before && document.adoptedStyleSheets.length === sheetCount,
+    };
+  });
+  assert.deepEqual(actual.view.started, [0, 0], "moving content must not construct or connect a custom element");
+  assert.equal(actual.view.activeCopies, 0);
+  assert.equal(actual.view.hasProtectedText, false);
+  assert.deepEqual(actual.view.skippedOriginals, [true, true, true]);
+  assert.equal(actual.view.originalHidden, true);
+  assert.equal(actual.view.words, "Ordinary <strong>content</strong>");
+  assert.equal(
+    actual.view.form,
+    '<form><input type="text" placeholder="Code"><textarea></textarea><button type="button">Submit</button></form>',
+  );
+  assert.equal(actual.view.padding, "7px");
+  assert.equal(actual.view.background, "");
+  assert.deepEqual(actual.view.link, ["Link text", null, null]);
+  assert.equal(actual.view.stroke, "red");
+  assert.deepEqual(actual.view.image, [0, 255, 0, 255]);
+  assert.deepEqual(actual.results, [{ missed: 4, gaveUp: false }]);
+  assert.equal(actual.restored, true);
+
+  await page.clock.install();
+  await page.evaluate(() => {
+    const { draftPage } = window.DraftTestSession;
+    draftPage.show({
+      id: "refresh",
+      number: 2,
+      name: "Refresh",
+      idea: "",
+      refused: 0,
+      changes: [{ op: "move", selector: "#ordinary", to: "main", position: "end" }],
+    });
+    document.querySelector("#ordinary")?.append(" updated", document.createElement("iframe"));
+  });
+  await page.clock.runFor(120);
+  assert.deepEqual(await page.evaluate(() => ({
+    words: document.querySelector("main .words")?.textContent,
+    frames: document.querySelectorAll("main iframe").length,
+    result: window.DraftTestSession.results.at(-1),
+  })), { words: "Ordinary content updated", frames: 0, result: { missed: 1, gaveUp: false } });
+
+  await page.evaluate(() => document.querySelector("#ordinary")?.setAttribute("is", "draft-button"));
+  await page.clock.runFor(120);
+  assert.deepEqual(await page.evaluate(() => {
+    const { draftPage, results } = window.DraftTestSession;
+    const source = document.querySelector("#ordinary");
+    const view = {
+      copies: document.querySelectorAll("main .words").length,
+      originalVisible: source !== null && getComputedStyle(source).display !== "none",
+      results: results.slice(1),
+    };
+    draftPage.show(null);
+    return view;
+  }), {
+    copies: 0,
+    originalVisible: true,
+    results: [{ missed: 0, gaveUp: false }, { missed: 1, gaveUp: false }, { missed: 1, gaveUp: false }],
+  });
 });
 
 test("the agent sees the page as data, and gets the chosen draft back to build it", () => {

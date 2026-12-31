@@ -67,6 +67,12 @@ function jsonRpcInterface(card: Record<string, unknown>) {
   throw new Error("The agent card has no supported JSON-RPC interface (A2A 0.3 or 1.0).");
 }
 
+export function a2aRpcChangesOrigin(url: string | URL, rpcUrl: string | URL): boolean {
+  const source = url instanceof URL ? url : new URL(url);
+  const destination = rpcUrl instanceof URL ? rpcUrl : new URL(rpcUrl);
+  return source.origin !== destination.origin;
+}
+
 function usesV1(target: A2aAgentTarget): boolean {
   return target.protocolVersion?.startsWith("1.") ?? false;
 }
@@ -159,7 +165,7 @@ export async function discoverA2aAgentCard(
   try {
     const base = new URL(trimmed);
     const checkOrigin = (card: A2aAgentCardSummary) => {
-      if (credential(auth) && new URL(card.rpcUrl, base).origin !== base.origin) {
+      if (credential(auth) && a2aRpcChangesOrigin(base, new URL(card.rpcUrl, base))) {
         throw new Error(
           `The card lists a different origin. Enter ${card.rpcUrl} as the agent URL to use credentials there.`,
         );

@@ -331,6 +331,8 @@ function hasAnyAttribute(element: Element, attrs: readonly string[]): boolean {
   return false;
 }
 
+const EXPLICIT_COMPONENT_PRIORITY = 6;
+
 function componentPriority(
   el: Element,
   componentAttrs: readonly string[],
@@ -338,7 +340,10 @@ function componentPriority(
   ignoreClassPrefixes: readonly string[],
   componentName: string | undefined,
 ): number {
-  if (hasAnyAttribute(el, componentAttrs) || hasAnyAttribute(el, labelAttrs)) {
+  if (hasAnyAttribute(el, componentAttrs)) {
+    return EXPLICIT_COMPONENT_PRIORITY;
+  }
+  if (hasAnyAttribute(el, labelAttrs)) {
     return 5;
   }
   if (componentName) {
@@ -444,7 +449,9 @@ export function buildComponentChain(
       if (
         !best ||
         prio > best.prio ||
-        (entry.el === normalizedLeaf && prio === best.prio && best.prio === 1)
+        (prio === best.prio &&
+          (prio === EXPLICIT_COMPONENT_PRIORITY ||
+            (prio === 1 && entry.el === normalizedLeaf)))
       ) {
         best = { el: entry.el, rect: entry.rect, prio };
       }
@@ -456,19 +463,16 @@ export function buildComponentChain(
     groupStart = groupEnd;
   }
 
+  // A container's size alone doesn't say whether it's a component or the page layout.
+  // Start at the hit unless a component boundary was explicitly marked.
   let defaultIndex = chainEntries.length - 1;
-  for (let i = 0; i < chainEntries.length - 1; i++) {
-    const entry = chainEntries[i]!;
-    const r = entry.rect;
-    const isFullViewport = r.width >= vw * 0.92 && r.height >= vh * 0.92;
-    const areaRatio = (r.width * r.height) / viewportArea;
-    const hasExplicitComponentAttr = hasAnyAttribute(entry.el, componentAttrs);
-    const isLayoutFrame =
-      isFullViewport || (areaRatio >= maxHighLevelAreaRatio && !hasExplicitComponentAttr);
-    if (!isLayoutFrame) {
-      defaultIndex = i;
-      break;
-    }
+  for (let i = defaultIndex; i >= 0; i--) {
+    const { prio, rect } = chainEntries[i]!;
+    if (prio !== EXPLICIT_COMPONENT_PRIORITY) continue;
+    if (rect.width >= vw * 0.92 && rect.height >= vh * 0.92) continue;
+    if ((rect.width * rect.height) / viewportArea >= maxHighLevelAreaRatio) continue;
+    defaultIndex = i;
+    break;
   }
 
   return {

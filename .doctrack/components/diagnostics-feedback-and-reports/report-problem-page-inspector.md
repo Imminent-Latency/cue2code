@@ -4,7 +4,7 @@ type: component
 files:
   - lib/page-inspector.ts
   - components/report-problem.tsx
-last_updated: 2026-12-22
+last_updated: 2026-12-31
 status: active
 tags:
   - doctrack/type/component
@@ -47,6 +47,8 @@ stateDiagram-v2
 ```
 
 ## Internal Logic
+
+The picker starts at the innermost box. `extractSemanticReportContext()` finds the nearest `data-report-region` even on an SVG element. `defaultCategoryForElement()` uses that region without changing which element the report names.
 
 ### DOM Element & Semantic Context Inspector (`lib/page-inspector.ts`)
 - Thin Cue2Code adapter over `@cue2code/page-tools`'s `createPageInspector()`, preserving all exported helpers (`computeHighlightPercentBox`, `describeInspectedElement`, `buildElementSelector`, `isProtectedReportContent`, `redactCaptureClone`, `inspectElementAtPoint`) alongside `cue2codePageInspector`, `CUE2CODE_OVERLAY_SELECTOR`, `CUE2CODE_REDACTED_ATTRIBUTE`, and `CUE2CODE_REDACTION_RULES`.

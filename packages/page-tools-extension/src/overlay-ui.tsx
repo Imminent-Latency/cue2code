@@ -45,6 +45,7 @@ import type { PageDraft } from "./drafts";
 import { usePageMarks, type PlacedStroke } from "./mark-sync";
 import { trustedListener } from "./overlay-events";
 import { PagePane } from "./page-pane";
+import { FieldKeysContext, PrivateField, type PrivateFieldHandle } from "./private-field";
 import {
   anchorOffset,
   anchorPagePoint,
@@ -331,7 +332,6 @@ export function ExtensionOverlayApp({
   useEffect(() => () => draftPage.show(null), [draftPage]);
   const [draftText, setDraftText] = useState<DraftText | null>(null);
   const draftTextRef = useRef<DraftText | null>(null);
-  const draftTextInputRef = useRef<HTMLInputElement | null>(null);
 
   const updateDraftText = useCallback(
     (
@@ -436,24 +436,21 @@ export function ExtensionOverlayApp({
     activeAnnotationId,
   } = state;
 
-  const commentEditorRef = useRef<HTMLTextAreaElement>(null);
+  const layout = prefs?.layout;
+  const fieldKeys = useMemo(
+    () => ({
+      onEscape: controller.escapeWorkspace,
+      onToggleLayout: () =>
+        savePrefs({ layout: layout === "sidebar" ? "floating" : "sidebar" }),
+    }),
+    [controller, layout, savePrefs],
+  );
+  const commentEditorRef = useRef<PrivateFieldHandle>(null);
   const editingPin = phase === "workspace" && prefs ? activeAnnotationId : null;
   useLayoutEffect(() => {
-    const editor = commentEditorRef.current;
-    if (!editingPin || !editor) return;
-
-    // Document focus traps see the shadow host as an outside control and move
-    // focus back to the page. Only shield transitions into this editor.
-    const onFocusIn = trustedListener((event: FocusEvent) => {
-      if (event.target === overlayRoot.host && overlayRoot.activeElement === editor) {
-        event.stopPropagation();
-      }
-    });
-    window.addEventListener("focusin", onFocusIn, true);
-    // Switching pins reuses the textarea, so mount-only autofocus isn't enough.
-    editor.focus({ preventScroll: true });
-    return () => window.removeEventListener("focusin", onFocusIn, true);
-  }, [editingPin, overlayRoot]);
+    // Switching pins reuses the box, so mount-only autofocus isn't enough.
+    if (editingPin) commentEditorRef.current?.focus();
+  }, [editingPin]);
 
   /** Where a pin is now. It is not visible while its component is closed or scrolled away. */
   const locatePin = useCallback(
@@ -543,12 +540,6 @@ export function ExtensionOverlayApp({
     },
     [commitDraftText, controller],
   );
-
-  useEffect(() => {
-    if (draftText) {
-      draftTextInputRef.current?.focus();
-    }
-  }, [draftText?.x, draftText?.y]);
 
   // Keep sketch/region disarmed if controller switches to comment via keyboard shortcut
   useEffect(() => {
@@ -1297,6 +1288,7 @@ export function ExtensionOverlayApp({
   ) : null;
 
   return (
+    <FieldKeysContext value={fieldKeys}>
     <div className="pt-root" data-pt-theme={prefs.theme}>
       {/* Persistent SVG layer for Sketch strokes (interactive only while Sketch mode is active) */}
       {(sketchActive || strokes.length > 0 || draftStroke !== null) && (
@@ -1339,11 +1331,11 @@ export function ExtensionOverlayApp({
 
       {/* Inline Sketch text label editor */}
       {draftText && draftTextPos && (
-        <input
-          ref={draftTextInputRef}
-          type="text"
+        <PrivateField
+          key={`${draftText.x},${draftText.y}`}
+          autoFocus
           className="pt-sketch-text-input"
-          aria-label="Sketch text label"
+          label="Sketch text label"
           placeholder="Label..."
           value={draftText.value}
           style={{
@@ -1352,23 +1344,12 @@ export function ExtensionOverlayApp({
             borderColor: draftText.color,
             color: draftText.color,
           }}
-          onChange={(e) => {
-            const nextVal = e.target.value;
-            updateDraftText((prev) =>
-              prev ? { ...prev, value: nextVal } : null,
-            );
-          }}
-          onBlur={() => commitDraftText()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commitDraftText();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              updateDraftText(null);
-            }
-          }}
+          onChange={(value) =>
+            updateDraftText((prev) => (prev ? { ...prev, value } : null))
+          }
+          onBlur={commitDraftText}
+          onSubmit={commitDraftText}
+          onEscape={() => updateDraftText(null)}
         />
       )}
 
@@ -1570,29 +1551,23 @@ export function ExtensionOverlayApp({
             </div>
           )}
 
-          <textarea
+          <PrivateField
             ref={commentEditorRef}
-            rows={3}
+            multiline
+            submitOn="mod-enter"
+            heights={[66, 220]}
             className="pt-textarea"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              // A page may cancel mousedown, which would skip native focus.
-              e.currentTarget.focus({ preventScroll: true });
-            }}
-            onMouseDown={(e) => e.stopPropagation()}
+            label={`Comment #${activeAnn.number}`}
             placeholder="What should change here? (⌘/Ctrl+Enter to keep)"
             value={activeAnn.comment}
-            onChange={(e) =>
-              controller.updateAnnotationComment(activeAnn.id, e.target.value)
+            onChange={(comment) =>
+              controller.updateAnnotationComment(activeAnn.id, comment)
             }
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                e.preventDefault();
-                controller.setActiveAnnotation(null, {
-                  discardPreviousIfEmpty: true,
-                });
-              }
-            }}
+            onSubmit={() =>
+              controller.setActiveAnnotation(null, {
+                discardPreviousIfEmpty: true,
+              })
+            }
           />
 
           {commentStatus.notice && (
@@ -1685,5 +1660,6 @@ export function ExtensionOverlayApp({
       />
       <TooltipLayer root={overlayRoot} />
     </div>
+    </FieldKeysContext>
   );
 }

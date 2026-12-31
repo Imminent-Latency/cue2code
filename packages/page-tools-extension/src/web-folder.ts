@@ -23,9 +23,14 @@ export type WebFolderInfo = WebFolders & {
 /** A site's page, and the project folder it uses. */
 export type WebFolderSite = { origin: string; project: string; incognito?: boolean };
 
+function httpUrl(origin: string): URL | null {
+  const url = URL.parse(origin);
+  return url?.protocol === "http:" || url?.protocol === "https:" ? url : null;
+}
+
 /** The port of a site on this computer. Any other site's port says nothing about it. */
 export function localPort(origin: string): number | undefined {
-  const url = URL.parse(origin);
+  const url = httpUrl(origin);
   if (!url || !LOOPBACK_RE.test(url.hostname)) return undefined;
   return Number(url.port) || (url.protocol === "https:" ? 443 : 80);
 }
@@ -35,7 +40,44 @@ export function localPort(origin: string): number | undefined {
  * `shop.localhost` that way, and the port then belongs to the proxy.
  */
 export function mayBeProxied(origin: string): boolean {
-  return Boolean(URL.parse(origin)?.hostname.endsWith(".localhost"));
+  return Boolean(httpUrl(origin)?.hostname.endsWith(".localhost"));
+}
+
+/** Pass only an unambiguous absolute directory to native project discovery. */
+export function localFileFolder(site: string, platform: unknown): string | undefined {
+  const url = URL.parse(site);
+  if (
+    url?.protocol !== "file:" ||
+    !platform || typeof platform !== "object" || !("os" in platform) ||
+    typeof platform.os !== "string" ||
+    /%(?:2f|00)/i.test(url.pathname) || url.pathname.startsWith("//")
+  ) return undefined;
+
+  let directory: string;
+  try {
+    directory = decodeURIComponent(url.pathname);
+  } catch {
+    return undefined;
+  }
+  if (platform.os !== "win") return url.host ? undefined : directory;
+
+  const drive = /^\/[a-z]:\//i.test(url.pathname);
+  const path = drive ? directory.slice(3) : directory;
+  if (/[<>:"|?*\\]|[. ](?=\/|$)/.test(path)) return undefined;
+  if (url.host) {
+    // A UNC directory needs a named server, not a Windows device path, and a share.
+    if (drive || !/^[a-z\d][a-z\d.-]*$/i.test(url.host) || !/^\/[^/]+\//.test(directory)) return undefined;
+    return `//${url.host}${directory}`;
+  }
+  return drive ? directory.slice(1) : undefined;
+}
+
+/** A discovered Git root must contain the page directory, not merely look like its prefix. */
+export function containsFileFolder(project: string, directory: string): boolean {
+  const windows = /^(?:[a-z]:\/|\/\/)/i.test(directory);
+  const root = windows ? project.replaceAll("\\", "/") : project;
+  const boundary = root.endsWith("/") ? root : `${root}/`;
+  return directory.startsWith(boundary);
 }
 
 /** Knows from which folder of its project each site runs. */
@@ -55,7 +97,9 @@ export class WebFolderStore {
 
   private async readAll(site: WebFolderSite): Promise<Record<string, Saved>> {
     const stored = await this.area(site)?.get([STORAGE_KEY]);
-    return { ...(stored?.[STORAGE_KEY] as Record<string, Saved> | undefined) };
+    const all = { ...(stored?.[STORAGE_KEY] as Record<string, Saved> | undefined) };
+    delete all["file://"];
+    return all;
   }
 
   private async read(site: WebFolderSite): Promise<Saved | undefined> {

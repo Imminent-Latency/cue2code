@@ -65,10 +65,10 @@ ${THEME_CSS}
   max-width: 280px;
   outline: none;
 }
-.pt-sketch-text-input::placeholder {
+.pt-sketch-text-input {
+  height: 27px;
   /* The label pill stays dark in every theme because ink colors are pastel. */
-  color: #a1a1aa;
-  font-weight: 400;
+  --pt-field-hint: #a1a1aa;
 }
 
 /* Saved & live region bounding boxes */
@@ -356,9 +356,6 @@ button.pt-chip.is-accent {
   line-height: 1.5;
   resize: none;
   outline: none;
-}
-.pt-dock-textarea::placeholder {
-  color: var(--pt-muted);
 }
 
 /* Bottom controls row inside unified composer */
@@ -938,15 +935,23 @@ button.pt-chip.is-accent {
 .pt-textarea {
   width: 100%;
   padding: 7px 9px;
-  resize: vertical;
   min-height: 66px;
   line-height: 1.45;
   font-size: 13px;
 }
 .pt-select:focus,
-.pt-input:focus,
-.pt-textarea:focus {
+.pt-input.is-focused,
+.pt-textarea.is-focused {
   border-color: var(--pt-line-strong);
+}
+/* The text is inside the frame, so it only takes its look and its space from here. */
+.pt-private-field {
+  display: block;
+  --pt-field-hint: var(--pt-muted);
+}
+/* Until the frame has the theme, Chrome would paint it white. */
+.pt-private-field.is-loading {
+  opacity: 0;
 }
 
 .pt-field {

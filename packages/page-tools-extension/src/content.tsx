@@ -8,7 +8,9 @@ import {
 import { getChromeApi } from "./chrome-types";
 import { OVERLAY_CSS } from "./overlay.css";
 import { ExtensionOverlayApp } from "./overlay-ui";
+import { fieldLinks } from "./private-field-link";
 import { createMainWorldProbeHooks, type MainWorldProbeHooks } from "./probe-bridge";
+import { captureRedactedScreenshot } from "./screenshot-redaction";
 import {
   EXT_OVERLAY_HOST_ID,
   EXT_OVERLAY_SELECTOR,
@@ -90,30 +92,40 @@ function createContentOverlay(): MountedInstance {
     const host = hostEl;
     if (!host) throw new Error("The tools were closed.");
     // Opacity, unlike visibility, keeps focus in the field the user is typing in.
+    const opacity = host.style.opacity;
     host.style.opacity = "0";
     try {
-      await waitTwoFrames();
-      if (document.hidden) {
-        throw new Error("Tab changed during capture. Switch back and try again.");
-      }
-      onBeforeCapture?.();
-      lastCaptureAt = Date.now();
-      const res = (await getChromeApi().runtime.sendMessage({
-        type: "capture_screenshot",
-      })) as BgResponse;
-      if (document.hidden) {
-        throw new Error("Tab changed during capture. Switch back and try again.");
-      }
-      if (!res?.ok) {
-        throw new Error(
-          /activeTab/.test(res?.error ?? "")
-            ? "Click the extension's toolbar icon to allow pictures of this page."
-            : (res?.error ?? "Chrome could not capture this page."),
-        );
-      }
-      return (res.data as { dataUrl: string }).dataUrl;
+      return await captureRedactedScreenshot(
+        host,
+        waitTwoFrames,
+        async () => {
+          if (document.hidden) {
+            throw new Error("Tab changed during capture. Switch back and try again.");
+          }
+          lastCaptureAt = Date.now();
+          const res: BgResponse = await getChromeApi().runtime.sendMessage({
+            type: "capture_screenshot",
+          });
+          if (document.hidden) {
+            throw new Error("Tab changed during capture. Switch back and try again.");
+          }
+          if (!res?.ok) {
+            throw new Error(
+              /activeTab/.test(res?.error ?? "")
+                ? "Click the extension's toolbar icon to allow pictures of this page."
+                : (res?.error ?? "Chrome could not capture this page."),
+            );
+          }
+          const data = res.data;
+          if (!data || typeof data !== "object" || !("dataUrl" in data) || typeof data.dataUrl !== "string") {
+            throw new Error("Chrome returned no picture.");
+          }
+          return data.dataUrl;
+        },
+        onBeforeCapture,
+      );
     } finally {
-      host.style.opacity = "";
+      host.style.opacity = opacity;
     }
   };
 
@@ -276,6 +288,10 @@ function bootstrapContentScript() {
       // The background forgets open tools whenever the tab reports loading.
       notifyOverlayState(true);
     }
+  });
+
+  getChromeApi().runtime.onConnect.addListener((port) => {
+    fieldLinks.accept(port);
   });
 
   window.addEventListener("pagehide", () => {

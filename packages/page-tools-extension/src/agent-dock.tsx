@@ -48,6 +48,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  a2aRpcChangesOrigin,
   formatAnnotationsForAgent,
   formatSourceLocation,
   randomId,
@@ -92,6 +93,7 @@ import {
 } from "./drafts";
 import { DEFAULT_EXPLORE_VERSIONS, MAX_EXPLORE_VERSIONS } from "./explore";
 import { trustedListener } from "./overlay-events";
+import { PrivateField, type PrivateFieldHandle } from "./private-field";
 import { defaultVersion } from "./project-copies";
 import { isUnsent, needsSending, type SavedComment, type SentMark } from "./saved-comments";
 import type { PageRegion } from "./saved-marks";
@@ -558,6 +560,14 @@ export function ExtensionAgentDock({
   const [addName, setAddName] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState("");
+  const [addReview, setAddReview] = useState<{
+    target: A2aAgentTarget & { rpcUrl: string };
+    enteredName: string;
+  } | null>(null);
+  const addConfirmation =
+    addReview?.target.url === addUrl.trim() && addReview.enteredName === addName.trim()
+      ? addReview.target
+      : null;
 
   const workspaceCheckRef = useRef(0);
   /** The check whose folder gets saved. */
@@ -565,7 +575,7 @@ export function ExtensionAgentDock({
   /** The Send being prepared. Stop clears it, so the message is never started. */
   const preparingRef = useRef<object | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = useRef<PrivateFieldHandle | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** With these keys a click comments on an element, and a drag selects a region. */
@@ -608,7 +618,7 @@ export function ExtensionAgentDock({
     return () => observer.disconnect();
   }, [barsEl]);
 
-  // Cmd/Ctrl+Shift+. switches layout, including while typing in the composer
+  // Cmd/Ctrl+Shift+. switches layout. The text boxes report it themselves.
   useEffect(() => {
     const onKeyDown = trustedListener((e: KeyboardEvent) => {
       if (
@@ -633,19 +643,9 @@ export function ExtensionAgentDock({
   useEffect(() => {
     if (composerFocusSeq > 0) {
       setMinimized(false);
-      requestAnimationFrame(() => textareaRef.current?.focus());
+      requestAnimationFrame(() => composerRef.current?.focus());
     }
   }, [composerFocusSeq]);
-
-  // Auto-grow borderless textarea up to 140px
-  useLayoutEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "0px";
-    const nextH = Math.max(24, Math.min(140, el.scrollHeight));
-    el.style.height = `${nextH}px`;
-    el.style.overflowY = el.scrollHeight > 140 ? "auto" : "hidden";
-  }, [draft, minimized, isSidebar, sidebarWidth, dockSize.width]);
 
   const copyText = useCallback(async (key: string, text: string) => {
     if (!(await copyToClipboard(text))) return;
@@ -1001,13 +1001,24 @@ export function ExtensionAgentDock({
     }
   }, [activePanel, inspectedRegion, annotations.length, selectedTarget, pendingReview, copy]);
 
-  const persistAndSelectA2a = async (target: A2aAgentTarget) => {
-    setA2aTargets(await sendBg<A2aAgentTarget[]>({ type: "add_a2a_target", target }));
+  useEffect(() => {
+    if (addReview && (!addConfirmation || activePanel !== "add-a2a")) {
+      setAddReview(null);
+    }
+  }, [addReview, addConfirmation, activePanel]);
+
+  const persistAndSelectA2a = async (target: A2aAgentTarget, confirmedRpcUrl?: string) => {
+    setA2aTargets(await sendBg<A2aAgentTarget[]>({
+      type: "add_a2a_target",
+      target,
+      ...(confirmedRpcUrl ? { confirmedRpcUrl } : {}),
+    }));
     setSelectedTargetId(target.id);
     setActivePanel(null);
     setAddUrl("");
     setAddName("");
     setAddError("");
+    setAddReview(null);
   };
 
   const handleDiscoverAndAdd = async () => {
@@ -1019,14 +1030,19 @@ export function ExtensionAgentDock({
     setAddBusy(true);
     setAddError("");
     try {
+      if (addConfirmation) {
+        await persistAndSelectA2a(addConfirmation, addConfirmation.rpcUrl);
+        return;
+      }
+      const enteredName = addName.trim();
       const { card } = await sendBg<DiscoverA2aResponse>({
         type: "discover_a2a",
         url: trimmed,
       });
-      await persistAndSelectA2a({
+      const target = {
         id: `a2a:${randomId()}`,
         protocol: "a2a",
-        name: addName.trim() || card.name,
+        name: enteredName || card.name,
         url: trimmed,
         rpcUrl: card.rpcUrl,
         ...(card.protocolVersion ? { protocolVersion: card.protocolVersion } : {}),
@@ -1034,10 +1050,15 @@ export function ExtensionAgentDock({
         ...(card.description ? { description: card.description } : {}),
         streaming: card.streaming,
         ...(card.skills.length > 0 ? { skills: card.skills } : {}),
-      });
+      } satisfies A2aAgentTarget;
+      if (a2aRpcChangesOrigin(target.url, target.rpcUrl)) {
+        setAddReview({ target, enteredName });
+        return;
+      }
+      await persistAndSelectA2a(target);
     } catch (err) {
       setAddError(
-        err instanceof Error ? err.message : "Could not discover agent card.",
+        err instanceof Error ? err.message : "Could not add this agent.",
       );
     } finally {
       setAddBusy(false);
@@ -1121,9 +1142,16 @@ export function ExtensionAgentDock({
   const canSend =
     Boolean(selectedTarget) && isIdle && !noFolder && !makeProblem && plan.canSend;
 
-  /** `building` asks for the real change behind a draft instead of what is selected. */
-  const handleSend = async (triggerEvent: Event, building?: PageDraft) => {
-    if (!triggerEvent.isTrusted || !isIdle || preparingRef.current) return;
+  /**
+   * `building` asks for the real change behind a draft instead of what is selected.
+   * Page scripts can click the buttons of the dock, so the trigger has to be the user's.
+   */
+  const handleSend = async (
+    trigger: Event | "private-field",
+    building?: PageDraft,
+  ) => {
+    if (trigger !== "private-field" && !trigger.isTrusted) return;
+    if (!isIdle || preparingRef.current) return;
     if (!selectedTarget) {
       if (allTargets.length === 0) setActivePanel("setup");
       return;
@@ -1739,7 +1767,9 @@ export function ExtensionAgentDock({
         <optgroup label="A2A">
           {a2aTargets.map((t) => (
             <option key={t.id} value={t.id}>
-              {a2aAuthKinds[t.id] ? `${t.name} · Auth` : t.name}
+              {`${t.name}${a2aAuthKinds[t.id] ? " · Auth" : ""}${
+                t.rpcUrl && a2aRpcChangesOrigin(t.url, t.rpcUrl) ? ` · Sends to ${t.rpcUrl}` : ""
+              }`}
             </option>
           ))}
         </optgroup>
@@ -2291,28 +2321,34 @@ export function ExtensionAgentDock({
           <div className="pt-agent-add-form">
             <label className="pt-field">
               <span className="pt-label">A2A agent URL</span>
-              <input
-                type="url"
+              <PrivateField
                 className="pt-input"
+                label="A2A agent URL"
                 placeholder="http://127.0.0.1:41241 or https://agent.example.com"
                 value={addUrl}
-                onChange={(e) => setAddUrl(e.currentTarget.value)}
+                onChange={setAddUrl}
               />
             </label>
             <label className="pt-field">
               <span className="pt-label">Display name (optional)</span>
-              <input
-                type="text"
+              <PrivateField
                 className="pt-input"
+                label="Display name (optional)"
                 placeholder="Auto from Agent Card"
                 value={addName}
-                onChange={(e) => setAddName(e.currentTarget.value)}
+                onChange={setAddName}
               />
             </label>
             <p className="pt-muted" style={{ margin: 0 }}>
               Need a bearer token or auth header? Add authenticated A2A agents in
-              Extension Settings so inspected pages cannot observe keystrokes.
+              Extension Settings.
             </p>
+            {addConfirmation && (
+              <p role="alert" style={{ margin: 0, overflowWrap: "anywhere" }}>
+                This agent card lists a different destination. Messages, comments,
+                and pictures will go to <code>{addConfirmation.rpcUrl}</code>.
+              </p>
+            )}
             {addError && (
               <p role="alert" className="pt-error">
                 {addError}
@@ -2335,12 +2371,18 @@ export function ExtensionAgentDock({
                 disabled={addBusy}
                 onClick={(e) => {
                   if (!e.nativeEvent.isTrusted) return;
-                  void handleAddWithoutCard();
+                  if (addConfirmation) {
+                    setAddReview(null);
+                    setAddError("");
+                  } else {
+                    void handleAddWithoutCard();
+                  }
                 }}
               >
-                Add without card
+                {addConfirmation ? "Cancel" : "Add without card"}
               </button>
               <button
+                key={addConfirmation ? "confirm-a2a" : "discover-a2a"}
                 type="button"
                 className="pt-btn is-primary"
                 disabled={addBusy}
@@ -2350,7 +2392,11 @@ export function ExtensionAgentDock({
                 }}
               >
                 <Globe size={13} />
-                <span>{addBusy ? "Discovering…" : "Discover & Add"}</span>
+                <span>
+                  {addConfirmation
+                    ? (addBusy ? "Saving…" : "Confirm & Add")
+                    : (addBusy ? "Discovering…" : "Discover & Add")}
+                </span>
               </button>
             </div>
           </div>
@@ -2379,23 +2425,17 @@ export function ExtensionAgentDock({
           </div>
           <div className="pt-agent-workspace-bar">
             <FolderOpen size={14} style={{ flexShrink: 0, color: "var(--pt-muted)" }} />
-            <input
-              type="text"
+            <PrivateField
               className="pt-input pt-agent-workspace-input"
-              aria-label={`Local workspace folder for ${origin}`}
+              label={`Local workspace folder for ${origin}`}
               placeholder={`/path/to/repo for ${origin}`}
               value={workspaceInput}
               disabled={running}
-              onChange={(e) => {
-                setWorkspaceInput(e.currentTarget.value);
+              onChange={(folder) => {
+                setWorkspaceInput(folder);
                 setWorkspaceStatus(null);
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void validateAndPersistWorkspace(workspaceInput, true);
-                }
-              }}
+              onSubmit={() => void validateAndPersistWorkspace(workspaceInput, true)}
             />
             <button
               type="button"
@@ -2992,12 +3032,12 @@ export function ExtensionAgentDock({
 
         {!isSidebar && windowControls}
 
-        {/* Borderless auto-growing prompt textarea */}
-        <textarea
-          ref={textareaRef}
+        <PrivateField
+          ref={composerRef}
+          multiline
+          heights={[24, 140]}
           className="pt-dock-textarea"
-          rows={1}
-          aria-label="Message the AI agent about this page"
+          label="Message the AI agent about this page"
           placeholder={
             selectedTarget
               ? turns.length > 0
@@ -3014,18 +3054,9 @@ export function ExtensionAgentDock({
           value={draft}
           disabled={running}
           readOnly={!chat.canType}
-          onChange={(e) => setDraft(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              if (!e.nativeEvent.isTrusted) return;
-              void handleSend(e.nativeEvent);
-            }
-          }}
+          onChange={setDraft}
+          // The box only passes on keys that the user pressed.
+          onSubmit={() => void handleSend("private-field")}
         />
 
         {agentNotice && (

@@ -2,6 +2,7 @@ import { LoaderCircle, Pencil, SquarePen, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { ChatSummary } from "./chat-state";
 import { ConfirmButton } from "./confirm-button";
+import { PrivateField } from "./private-field";
 import { tip } from "./tooltip";
 
 /** The time for today, the date for anything older. */
@@ -21,20 +22,16 @@ function formatWhen(timestamp: number): string {
 function RenameField({ name, onSave }: { name: string; onSave: (name: string) => void }) {
   const [value, setValue] = useState(name);
   return (
-    <input
+    <PrivateField
       className="pt-input"
-      aria-label="Chat name"
+      label="Chat name"
       maxLength={80}
       autoFocus
+      selectOnFocus
       value={value}
-      onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setValue(e.currentTarget.value)}
+      onChange={setValue}
       onBlur={() => onSave(value)}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-        e.preventDefault();
-        onSave(value);
-      }}
+      onSubmit={() => onSave(value)}
     />
   );
 }

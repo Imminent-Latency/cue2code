@@ -42,6 +42,8 @@ import { installMainProbe } from "../packages/page-tools-extension/src/main-prob
 import { createMainWorldProbeHooks } from "../packages/page-tools-extension/src/probe-bridge";
 import { initBackground } from "../packages/page-tools-extension/src/background";
 import { buildTurnContent, folderProblem } from "../packages/page-tools-extension/src/dock-send";
+import { siteOrigin } from "../packages/page-tools-extension/src/saved-comments";
+import { localFileFolder, localPort } from "../packages/page-tools-extension/src/web-folder";
 import {
   DEFAULT_UI_PREFS,
   anchorFloatingDock,
@@ -144,6 +146,8 @@ test("buildExtension bundles MV3 scripts, manifest, options page, and PNG icons"
     "main-probe.js",
     "options.js",
     "options.html",
+    "field.js",
+    "field.html",
     "icons/icon-16.png",
     "icons/icon-32.png",
     "icons/icon-48.png",
@@ -684,6 +688,32 @@ test("installing again keeps what the shared settings of earlier versions approv
   assert.deepEqual(installed.allowedOrigins.length, 2);
 });
 
+test("file site keys preserve directories, drive letters and UNC hosts", () => {
+  assert.equal(siteOrigin("file:///index.html"), "file:///");
+  assert.equal(siteOrigin("file:///C:/My%20Project/one.html?x=1#other"), "file:///C:/My%20Project/");
+  assert.equal(siteOrigin("file:///C:/My%20Project/"), "file:///C:/My%20Project/");
+  assert.notEqual(siteOrigin("file:///C:/app/index.html"), siteOrigin("file:///D:/app/index.html"));
+  assert.notEqual(siteOrigin("file://one/share/index.html"), siteOrigin("file://two/share/index.html"));
+  assert.notEqual(siteOrigin("file://one/share/index.html"), siteOrigin("file://one/share-old/index.html"));
+  assert.equal(localPort("file://127.0.0.1/share/"), undefined);
+  assert.equal(siteOrigin("http://localhost:3000/app"), "http://localhost:3000");
+  assert.equal(siteOrigin("https://localhost/app"), "https://localhost");
+  assert.equal(localPort("http://localhost:3000"), 3000);
+  assert.equal(localPort("https://localhost"), 443);
+});
+
+test("file discovery accepts absolute native directories without rewriting their boundaries", () => {
+  const win = { os: "win" };
+  const mac = { os: "mac" };
+  assert.equal(localFileFolder("file:///C:/My%20Project/", win), "C:/My Project/");
+  assert.equal(localFileFolder("file:///Users/me/project%25/", mac), "/Users/me/project%/");
+  assert.equal(localFileFolder("file://server/share/", mac), undefined);
+  assert.equal(localFileFolder("file://./share/", win), undefined);
+  assert.equal(localFileFolder("file:///C:/a%5Cb/", win), undefined);
+  assert.equal(localFileFolder("file:///a%2Fb/", mac), undefined);
+  assert.equal(localFileFolder("file:///no-drive/", win), undefined);
+});
+
 test("background service worker injects scripts on action click, isolates A2A secrets, and streams direct A2A SSE", async (t) => {
   const seenAuthHeaders: Array<string | undefined> = [];
   const server = http.createServer((req, res) => {
@@ -751,6 +781,7 @@ test("background service worker injects scripts on action click, isolates A2A se
   const mockChrome: ChromeApi = {
     runtime: {
       id: EXTENSION_ID,
+      getURL: (file) => file,
       sendMessage: (async () => undefined) as ChromeApi["runtime"]["sendMessage"],
       connect: () => {
         throw new Error("unused");
@@ -770,6 +801,10 @@ test("background service worker injects scripts on action click, isolates A2A se
       },
     },
     tabs: {
+      getCurrent: async () => undefined,
+      connect: () => {
+        throw new Error("unused");
+      },
       sendMessage: (async (_tabId: number, msg: unknown) => {
         if (!tabInjected) throw new Error("Receiving end does not exist.");
         if ((msg as { type: string }).type === "toggle_overlay") toggleCount++;
@@ -921,15 +956,35 @@ test("background service worker injects scripts on action click, isolates A2A se
   // A page can add agents without credentials. It cannot point a saved agent, whose
   // credentials would follow, at another address.
   const target = { protocol: "a2a", name: "Public A2A", url: baseUrl, rpcUrl: `${baseUrl}/rpc` };
+  const movedRpcUrl = "https://elsewhere.example/rpc";
   const moved = await callFromPage({
     type: "add_a2a_target",
-    target: { ...target, id: "a2a:1", rpcUrl: "https://elsewhere.example/rpc" },
+    target: { ...target, id: "a2a:1", rpcUrl: movedRpcUrl },
+    confirmedRpcUrl: movedRpcUrl,
   });
   assert.equal(moved.ok, false);
   await Promise.all([
     callFromPage({ type: "add_a2a_target", target: { ...target, id: "a2a:2" } }),
     callFromOptions({ type: "add_a2a_target", target: { ...target, id: "a2a:3" } }),
   ]);
+
+  const splitTarget = { ...target, id: "a2a:4", url: `http://localhost:${portNum}` };
+  const addSplit = { type: "add_a2a_target", target: splitTarget };
+  assert.equal((await callFromPage(addSplit)).ok, false);
+  assert.equal((await callFromOptions(addSplit)).ok, false);
+  assert.equal((await callFromPage({
+    ...addSplit,
+    confirmedRpcUrl: `${baseUrl}/old-rpc`,
+  })).ok, false, "confirming a different address does not authorize this one");
+  assert.equal((await callFromOptions({
+    ...addSplit,
+    target: { ...splitTarget, auth: { kind: "bearer", token: "split-secret" } },
+    confirmedRpcUrl: splitTarget.rpcUrl,
+  })).ok, false, "credentials cannot be saved for a split origin, even with confirmation");
+  assert.equal((await callFromPage({
+    ...addSplit,
+    confirmedRpcUrl: splitTarget.rpcUrl,
+  })).ok, true);
 
   const storageRes = await callFromPage({ type: "get_storage_state" });
   assert.equal(storageRes.ok, true);
@@ -944,8 +999,10 @@ test("background service worker injects scripts on action click, isolates A2A se
     undefined,
     "get_storage_state must never return raw A2A auth secrets to content scripts",
   );
-  assert.deepEqual(state.a2aTargets.map(({ id }) => id), ["a2a:1", "a2a:2", "a2a:3"]);
+  assert.deepEqual(state.a2aTargets.map(({ id }) => id), ["a2a:1", "a2a:2", "a2a:3", "a2a:4"]);
   assert.equal(state.a2aTargets[0]?.rpcUrl, `${baseUrl}/rpc`);
+  assert.equal(state.a2aTargets[3]?.url, splitTarget.url);
+  assert.equal(state.a2aTargets[3]?.rpcUrl, splitTarget.rpcUrl);
   assert.equal(state.a2aAuthKinds?.["a2a:1"], "bearer");
   assert.equal(state.a2aAuthKinds?.["a2a:2"], undefined);
 
@@ -1294,6 +1351,7 @@ async function createBackgroundAcpHarness(
   const mockChrome: ChromeApi = {
     runtime: {
       id: EXTENSION_ID,
+      getURL: (file) => file,
       sendMessage: (async () => undefined) as ChromeApi["runtime"]["sendMessage"],
       connect: () => {
         throw new Error("unused");
@@ -1307,6 +1365,10 @@ async function createBackgroundAcpHarness(
       },
     },
     tabs: {
+      getCurrent: async () => undefined,
+      connect: () => {
+        throw new Error("unused");
+      },
       sendMessage: (async () => ({ ok: true })) as ChromeApi["tabs"]["sendMessage"],
       captureVisibleTab: async () => "data:image/jpeg;base64,ZmFrZQ==",
     },
@@ -2923,6 +2985,7 @@ test("capture_screenshot rejects mismatched active tabs before and after capture
   const mockChrome: ChromeApi = {
     runtime: {
       id: EXTENSION_ID,
+      getURL: (file) => file,
       sendMessage: (async () => undefined) as ChromeApi["runtime"]["sendMessage"],
       connect: () => {
         throw new Error("unused");
@@ -2938,6 +3001,10 @@ test("capture_screenshot rejects mismatched active tabs before and after capture
       onConnect: { addListener: () => {} },
     },
     tabs: {
+      getCurrent: async () => undefined,
+      connect: () => {
+        throw new Error("unused");
+      },
       sendMessage: (async () => undefined) as ChromeApi["tabs"]["sendMessage"],
       query: async (info) =>
         info.active && info.windowId === 1 && activeTabId !== undefined

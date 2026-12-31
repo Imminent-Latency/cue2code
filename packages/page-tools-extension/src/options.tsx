@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  a2aRpcChangesOrigin,
   randomId,
   type A2aAgentTarget,
   type AcpDiscoveryResult,
@@ -276,6 +277,8 @@ function OptionsApp() {
   const [a2aSecret, setA2aSecret] = useState("");
   const [a2aBusy, setA2aBusy] = useState(false);
   const [a2aStatus, setA2aStatus] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [a2aReview, setA2aReview] = useState<(A2aAgentTarget & { rpcUrl: string }) | null>(null);
+  const a2aFieldsLocked = a2aBusy || a2aReview !== null;
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -358,8 +361,8 @@ function OptionsApp() {
     return undefined;
   };
 
-  const persistA2a = async (target: A2aAgentTarget) => {
-    await sendBg({ type: "add_a2a_target", target });
+  const persistA2a = async (target: A2aAgentTarget, confirmedRpcUrl?: string) => {
+    await sendBg({ type: "add_a2a_target", target, ...(confirmedRpcUrl ? { confirmedRpcUrl } : {}) });
     const storage = await sendBg<ExtensionStorageState>({
       type: "get_storage_state",
     });
@@ -369,6 +372,7 @@ function OptionsApp() {
     setA2aName("");
     setA2aSecret("");
     setA2aAuthKind("none");
+    setA2aReview(null);
     setA2aStatus({ kind: "ok", text: `Saved ${target.name}.` });
   };
 
@@ -380,14 +384,18 @@ function OptionsApp() {
     }
     setA2aBusy(true);
     setA2aStatus(null);
-    const auth = buildAuthConfig();
     try {
+      if (a2aReview) {
+        await persistA2a(a2aReview, a2aReview.rpcUrl);
+        return;
+      }
+      const auth = buildAuthConfig();
       const { card } = await sendBg<DiscoverA2aResponse>({
         type: "discover_a2a",
         url: trimmed,
         ...(auth ? { auth } : {}),
       });
-      await persistA2a({
+      const target = {
         id: `a2a:${randomId()}`,
         protocol: "a2a",
         name: a2aName.trim() || card.name,
@@ -399,11 +407,16 @@ function OptionsApp() {
         ...(card.description ? { description: card.description } : {}),
         streaming: card.streaming,
         ...(card.skills.length > 0 ? { skills: card.skills } : {}),
-      });
+      } satisfies A2aAgentTarget;
+      if (a2aRpcChangesOrigin(target.url, target.rpcUrl)) {
+        setA2aReview(target);
+        return;
+      }
+      await persistA2a(target);
     } catch (err) {
       setA2aStatus({
         kind: "err",
-        text: err instanceof Error ? err.message : "Could not discover agent card.",
+        text: err instanceof Error ? err.message : "Could not add this agent.",
       });
     } finally {
       setA2aBusy(false);
@@ -622,6 +635,7 @@ function OptionsApp() {
                 type="url"
                 className="input mono"
                 placeholder="http://127.0.0.1:41241 or https://agent.example.com"
+                disabled={a2aFieldsLocked}
                 value={a2aUrl}
                 onChange={(e) => setA2aUrl(e.currentTarget.value)}
               />
@@ -637,6 +651,7 @@ function OptionsApp() {
                 type="text"
                 className="input"
                 placeholder="Auto from Agent Card"
+                disabled={a2aFieldsLocked}
                 value={a2aName}
                 onChange={(e) => setA2aName(e.currentTarget.value)}
               />
@@ -650,6 +665,7 @@ function OptionsApp() {
               <select
                 id={id}
                 className="input"
+                disabled={a2aFieldsLocked}
                 value={a2aAuthKind}
                 onChange={(e) =>
                   setA2aAuthKind(
@@ -672,6 +688,7 @@ function OptionsApp() {
                 <input
                   type="text"
                   className="input mono"
+                  disabled={a2aFieldsLocked}
                   value={a2aHeaderName}
                   onChange={(e) => setA2aHeaderName(e.currentTarget.value)}
                 />
@@ -686,31 +703,68 @@ function OptionsApp() {
                 className="input mono"
                 autoComplete="off"
                 placeholder="Session-only (cleared on browser restart)"
+                disabled={a2aFieldsLocked}
                 value={a2aSecret}
                 onChange={(e) => setA2aSecret(e.currentTarget.value)}
               />
             </label>
           </div>
         )}
+        {a2aReview && (
+          <p role="alert" style={{ overflowWrap: "anywhere" }}>
+            This agent card lists a different destination. Messages, comments,
+            and pictures will go to <code>{a2aReview.rpcUrl}</code>.
+          </p>
+        )}
         <div className="row">
-          <button
-            type="button"
-            className="btn primary"
-            disabled={a2aBusy}
-            onClick={() => void handleDiscoverA2a()}
-            {...tip("Discover & Add", "Asks the agent for its name and abilities first, then saves it.")}
-          >
-            {a2aBusy ? "Discovering…" : "Discover & Add"}
-          </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={a2aBusy}
-            onClick={() => void handleAddA2aWithoutCard()}
-            {...tip("Add without card", "Saves the address as it is, for agents that do not describe themselves.")}
-          >
-            Add without card
-          </button>
+          {a2aReview ? (
+            <>
+              <button
+                key="confirm-a2a"
+                type="button"
+                className="btn primary"
+                disabled={a2aBusy}
+                onClick={() => void handleDiscoverA2a()}
+                {...tip("Confirm & Add", "Saves this agent with the message destination shown above.")}
+              >
+                {a2aBusy ? "Saving…" : "Confirm & Add"}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={a2aBusy}
+                onClick={() => {
+                  setA2aReview(null);
+                  setA2aStatus(null);
+                }}
+                {...tip("Cancel", "Go back without saving this agent.")}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                key="discover-a2a"
+                type="button"
+                className="btn primary"
+                disabled={a2aBusy}
+                onClick={() => void handleDiscoverA2a()}
+                {...tip("Discover & Add", "Asks the agent for its name and abilities first, then saves it.")}
+              >
+                {a2aBusy ? "Discovering…" : "Discover & Add"}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={a2aBusy}
+                onClick={() => void handleAddA2aWithoutCard()}
+                {...tip("Add without card", "Saves the address as it is, for agents that do not describe themselves.")}
+              >
+                Add without card
+              </button>
+            </>
+          )}
         </div>
         {a2aStatus && (
           <p className={a2aStatus.kind === "ok" ? "ok" : "err"}>
@@ -735,6 +789,9 @@ function OptionsApp() {
                     )}
                   </div>
                   <code>{target.url}</code>
+                  {target.rpcUrl && target.rpcUrl !== target.url && (
+                    <span style={{ overflowWrap: "anywhere" }}>Sends to <code>{target.rpcUrl}</code></span>
+                  )}
                 </div>
                 <button
                   type="button"

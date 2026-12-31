@@ -194,7 +194,8 @@ function canBeProject(folder, config) {
  */
 export async function findProject({ port, folder: pageFolder }, config = {}) {
   const server = pageFolder ? "This page" : `The server on port ${port}`;
-  let folders = [pageFolder];
+  // Directory URLs end with a slash. Show and save a native path, preserving drive roots.
+  let folders = [pageFolder && path.isAbsolute(pageFolder) ? path.resolve(pageFolder) : pageFolder];
   if (!pageFolder) {
     const servers = await serversOn(port, config);
     if (servers.length === 0) {

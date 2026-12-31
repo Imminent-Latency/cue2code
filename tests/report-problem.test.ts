@@ -10,7 +10,11 @@ import { MantineProvider } from "@mantine/core";
 import { TraceStore } from "../lib/agent-traces";
 import { ReviewFlags } from "../lib/review-flags";
 import { reviewFlagInputSchema } from "../lib/review-flag-types";
-import { computeHighlightPercentBox } from "../lib/page-inspector";
+import {
+  computeHighlightPercentBox,
+  cue2codePageInspector,
+  defaultCategoryForElement,
+} from "../lib/page-inspector";
 import { GET, POST } from "../app/api/review-flags/route";
 import {
   AiFeedbackPrompt,
@@ -24,6 +28,77 @@ import { WorkbenchToolbar } from "../components/workbench";
 function render(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MantineProvider, null, node));
 }
+
+test("a report on a nested card keeps the nearest report region", (t) => {
+  class ReportNode {
+    parentElement: ReportNode | null = null;
+    constructor(
+      readonly tagName: string,
+      readonly box: { x: number; y: number; width: number; height: number },
+      readonly dataset: Record<string, string> = {},
+      readonly children: ReportNode[] = [],
+    ) {
+      for (const child of children) child.parentElement = this;
+    }
+
+    get className() { return this.tagName === "DIV" ? "panel" : ""; }
+    get childElementCount() { return this.children.length; }
+    get innerText() { return "Session recommendation"; }
+    getBoundingClientRect() { return { ...this.box, left: this.box.x, top: this.box.y }; }
+    getAttribute(name: string) {
+      if (!name.startsWith("data-")) return null;
+      const key = name.slice(5).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+      return this.dataset[key] ?? null;
+    }
+    closest() { return null; }
+    querySelector() { return null; }
+    querySelectorAll() { return []; }
+  }
+
+  const hit = new ReportNode("H3", { x: 90, y: 160, width: 270, height: 26 });
+  const card = new ReportNode(
+    "DIV", { x: 64, y: 140, width: 460, height: 220 },
+    { reportRegion: "prescription", reportPrescriptionId: "next-session" }, [hit],
+  );
+  const turn = new ReportNode(
+    "ARTICLE", card.box,
+    { reportRegion: "coaching-message", reportLabel: "Chat reply" }, [card],
+  );
+  const thread = new ReportNode("DIV", { x: 24, y: 56, width: 760, height: 560 }, {}, [turn]);
+  const shell = new ReportNode("MAIN", { x: 0, y: 40, width: 1000, height: 620 }, {}, [thread]);
+  const body = new ReportNode("BODY", { x: 0, y: 0, width: 1280, height: 800 }, {}, [shell]);
+  const html = new ReportNode("HTML", body.box, {}, [body]);
+  let hits = [hit, card, turn, thread, shell];
+  const globals = {
+    HTMLElement: ReportNode,
+    document: { documentElement: html, body, elementsFromPoint: () => hits },
+  };
+  for (const key of Object.keys(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+  Object.defineProperties(globalThis, {
+    HTMLElement: { configurable: true, value: globals.HTMLElement },
+    document: { configurable: true, value: globals.document },
+  });
+
+  for (const expected of [hit, card]) {
+    const result = cue2codePageInspector.getComponentChainAtPoint(100, 170, undefined, {
+      width: 1280, height: 800,
+    });
+    assert.ok(result);
+    const selected = result.chain[result.defaultIndex]!;
+    const inspected = cue2codePageInspector.inspectElement(selected);
+    assert.equal(inspected.semantic?.region, "prescription");
+    assert.equal(inspected.semantic?.prescriptionId, "next-session");
+    assert.equal(defaultCategoryForElement(inspected), "Poor recommendation");
+    assert.equal(selected, expected);
+    hits = hits.slice(1);
+  }
+});
 
 test("computeHighlightPercentBox clamps rect bounds to viewport percentages", () => {
   assert.deepEqual(

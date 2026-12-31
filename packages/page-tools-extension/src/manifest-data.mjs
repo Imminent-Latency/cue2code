@@ -1,6 +1,7 @@
 export const EXTENSION_NAME = "Interactive Agentic UX Tools";
 export const EXTENSION_VERSION = "0.1.0";
 export const NATIVE_HOST_NAME = "com.page_tools.acp";
+export const SETTINGS_PAGE = "options.html";
 
 // Deterministic RSA-2048 SPKI public key so the unpacked Chrome extension
 // always resolves to EXTENSION_ID for Native Messaging allowed_origins.
@@ -57,8 +58,15 @@ export function buildExtensionManifest() {
       type: "module",
     },
     options_ui: {
-      page: "options.html",
+      page: SETTINGS_PAGE,
       open_in_tab: true,
     },
+    // The tools put their text boxes in frames of this page, so sites cannot see the typing.
+    // A site can load it too. It stays empty until the tools in that tab ask for it.
+    web_accessible_resources: [
+      { resources: ["field.html"], matches: ["<all_urls>"] },
+    ],
+    // Sites that isolate themselves only allow frames that send this.
+    cross_origin_embedder_policy: { value: "require-corp" },
   };
 }

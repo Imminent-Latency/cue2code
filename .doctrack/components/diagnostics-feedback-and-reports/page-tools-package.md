@@ -19,7 +19,7 @@ files:
   - packages/page-tools/src/agent-targets.ts
   - packages/page-tools/src/react/index.ts
   - packages/page-tools/src/react/provider.tsx
-last_updated: 2026-12-28
+last_updated: 2026-12-31
 status: active
 tags:
   - doctrack/type/component
@@ -45,6 +45,10 @@ summary: "Host-agnostic workspace package providing Work Mode toolbar primitives
 Provides reusable browser inspection, Work Mode annotation, and feedback-session primitives with zero imports from host `lib/`, `components/`, `app/`, Mantine, or Next.js (enforced by `tests/package-boundaries.test.ts`).
 
 ## Modules
+
+`buildComponentChain()` starts at the clicked element unless a nearby ancestor has an explicit component marker. Size and labels alone do not select an ancestor. Hosts can request the deepest box first.
+
+`a2aRpcChangesOrigin()` compares the agent address and message destination by scheme, host and port. Authenticated discovery refuses a different origin.
 - `packages/page-tools/src/types.ts` — Core structural contracts (`ElementSourceLocation`, `InspectedElement`, `PageWorkTool`, `PageAnnotation`, `PageRegionSelection`, `PickNavigationState`, `RedactableNode`, `RedactionRule`, `FrameworkInspectorHooks`, `PageInspectorConfig`, `ScreenshotAdapter`, `PageSnapshot`, `PageToolMode`, `PageToolSubmission`, `PageToolsTransport`, `PageToolsState`).
 - `packages/page-tools/src/id.ts` has `randomId()`. Browsers offer `crypto.randomUUID` only on `https` and localhost, so code that runs on a page must not use it.
 - `packages/page-tools/src/inspector.ts` — `createPageInspector()` (supporting pluggable `frameworkInspector` hooks for cross-world extension probes), `computeHighlightPercentBox()`, `escapeCssIdent()`, `buildElementSelector()`, `describeInspectedElement()`, `detectReactComponentName()`, `buildComponentChain()`, `resolveSourceLocation()`, `isProtectedElement()`, and single-pass root-level `redactCaptureClone()`.

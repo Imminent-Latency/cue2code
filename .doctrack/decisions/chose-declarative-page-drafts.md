@@ -4,7 +4,7 @@ status: accepted
 date: 2026-12-27
 related_features:
   - "[[features/diagnostics-feedback-and-reports]]"
-last_updated: 2026-12-27
+last_updated: 2026-12-31
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -33,7 +33,7 @@ A version in a separate copy is real code, but it needs a preview server and min
 | `text` | Replaces an element's own first text |
 | `attribute` | Sets one of a few harmless attributes, such as `class` or `placeholder` |
 | `hide` | Hides matching elements |
-| `move` | Hides an element and shows a copy somewhere else |
+| `move` | Builds an inert copy from allowed tags and styles. It hides the original only if it can show the copy. |
 | `insert` | Adds simple new elements |
 
 - `readChange()` in `drafts.ts` accepts only this list. It refuses scripts, links, images, event attributes, and CSS values that can load a file. The dock says how many changes it left out.
@@ -49,6 +49,7 @@ A version in a separate copy is real code, but it needs a preview server and min
 | The agent writes HTML for the whole page | It loses the page's behavior and can contain anything. |
 | The agent writes a script | It would run with the user's session on that site. |
 | Move the page's own elements | React removes its elements where it put them, and fails when they are gone. |
+| Clone the subtree and strip unsafe tags afterward | Cloning can run a custom element's constructor before the tools inspect the copy. Images can request files again, so the copy uses pixels the browser already loaded. |
 | Save drafts in their own store | They are part of an answer already, so they would be stored twice. |
 
 ## Consequences

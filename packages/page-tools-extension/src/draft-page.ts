@@ -9,6 +9,24 @@ const REFRESH_DELAY_MS = 120;
 const MAX_REFRESHES = 25;
 const REFRESH_WINDOW_MS = 10_000;
 const MAX_TARGETS = 500;
+const MAX_IMAGE_SIDE = 2_048;
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MOVE_HTML_TAGS = new Set(
+  "a abbr address article aside b bdi bdo blockquote br button caption cite code col colgroup data dd del dfn div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark meter nav ol optgroup option p picture pre progress q rp rt ruby s samp section select small span strong sub sup table tbody td textarea tfoot th thead time tr u ul var wbr".split(" "),
+);
+const MOVE_SVG_TAGS = new Set(
+  "svg a circle clipPath defs desc ellipse g line linearGradient path polygon polyline radialGradient rect stop text textPath title tspan".split(" "),
+);
+const MOVE_ATTRS = new Set(
+  "class dir hidden lang role title alt datetime reversed start colspan rowspan scope span width height placeholder disabled checked rows cols size min max".split(" "),
+);
+const MOVE_SVG_ATTRS = new Set(
+  "viewBox preserveAspectRatio x y x1 y1 x2 y2 cx cy r rx ry d points pathLength transform fill fill-opacity fill-rule stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity opacity vector-effect text-anchor dominant-baseline alignment-baseline dx dy rotate textLength lengthAdjust offset stop-color stop-opacity gradientUnits gradientTransform clip-path clip-rule filter mask marker-start marker-mid marker-end".split(" "),
+);
+const VISUAL_FUNCTIONS = new Set(
+  "abs blur brightness calc circle clamp color color-mix conic-gradient contrast cubic-bezier drop-shadow ellipse fit-content grayscale hsl hsla hwb hue-rotate inset invert lab lch linear-gradient matrix matrix3d max min minmax oklab oklch opacity path perspective polygon radial-gradient rect repeat repeating-conic-gradient repeating-linear-gradient repeating-radial-gradient rgb rgba rotate rotate3d rotatex rotatey rotatez saturate scale scale3d scalex scaley scalez sepia skew skewx skewy steps translate translate3d translatex translatey translatez xywh".split(" "),
+);
 
 type Applied = {
   change: DraftChange;
@@ -18,9 +36,14 @@ type Applied = {
   matches: Element[];
 };
 
-type MovedCopy = { source: Element; index: number; copy: Element };
+type MoveView = { element: Element; incomplete: boolean };
+type MovedCopy = { source: Element; index: number; view: MoveView | null };
 
-export type DraftResult = { missed: number; gaveUp: boolean };
+export type DraftResult = {
+  /** Changes that could not be shown in full. */
+  missed: number;
+  gaveUp: boolean;
+};
 
 function selectorsOf(change: DraftChange): string[] {
   if (change.op === "insert") return [change.to];
@@ -59,19 +82,93 @@ function build({ tag, text, styles, attributes, children }: DraftElement): HTMLE
   return element;
 }
 
-/**
- * A copy to show somewhere else. The original stays in place and hidden, because frameworks
- * fail when an element they made is no longer where they put it.
- */
-function copyOf(element: Element): Element {
-  const copy = element.cloneNode(true) as Element;
-  for (const el of copy.querySelectorAll("script, iframe, object, embed, link, style")) el.remove();
-  for (const el of [copy, ...copy.querySelectorAll("*")]) {
-    for (const { name } of [...el.attributes]) {
-      if (/^(id|name|for|form|autofocus|on.*)$/i.test(name)) el.removeAttribute(name);
-    }
+function isVisualValue(value: string): boolean {
+  if (value.includes("\\") || value.includes("/*")) return false;
+  for (const [name] of value.matchAll(/[-\w]+(?=\()/g)) {
+    if (!VISUAL_FUNCTIONS.has(name.toLowerCase())) return false;
   }
-  return copy;
+  return true;
+}
+
+function inlineStyle(element: Element): CSSStyleDeclaration | undefined {
+  if (element instanceof HTMLElement || element instanceof SVGElement) return element.style;
+}
+
+/** Use the loaded pixels, since even the same image URL could fetch again. */
+function imageView(image: HTMLImageElement): HTMLCanvasElement | null {
+  const { naturalWidth, naturalHeight } = image;
+  if (!image.complete || !naturalWidth || !naturalHeight) return null;
+  const canvas = image.ownerDocument.createElement("canvas");
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(naturalWidth, naturalHeight));
+  canvas.width = Math.max(1, Math.floor(naturalWidth * scale));
+  canvas.height = Math.max(1, Math.floor(naturalHeight * scale));
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { width, height, alt } = image;
+  if (width !== canvas.width) canvas.style.width = `${width}px`;
+  if (height !== canvas.height) canvas.style.height = `${height}px`;
+  if (alt) {
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", alt);
+  }
+  return canvas;
+}
+
+/** Build a new visual subtree. Cloning first could already construct a custom element. */
+function copyOf(element: Element, index: number): MoveView | null {
+  let incomplete = false;
+  const buildView = (source: Element): Element | null => {
+    const { localName: tag, namespaceURI: ns, ownerDocument: doc } = source;
+    const tags = ns === HTML_NS ? MOVE_HTML_TAGS : ns === SVG_NS ? MOVE_SVG_TAGS : null;
+    if (!tags?.has(tag) || source.hasAttribute("is") || isProtectedElement(source)) return null;
+
+    // Only known built-in names reach createElementNS, and no custom name is passed as "is".
+    const image = source instanceof HTMLImageElement;
+    const copy = image ? imageView(source) : doc.createElementNS(ns, tag);
+    if (!copy) return null;
+    // Controls only keep their looks. Their names, values and actions stay with the original.
+    if (tag === "button") copy.setAttribute("type", "button");
+    if (source instanceof HTMLInputElement) copy.setAttribute("type", source.type);
+    for (const { name, value, namespaceURI } of source.attributes) {
+      if (namespaceURI !== null || (image && (name === "width" || name === "height"))) continue;
+      if (MOVE_ATTRS.has(name) || /^aria-[a-z]+$/.test(name)) {
+        copy.setAttribute(name, value);
+      } else if (ns === SVG_NS && MOVE_SVG_ATTRS.has(name)) {
+        if (isVisualValue(value)) copy.setAttribute(name, value);
+        else incomplete = true;
+      }
+    }
+
+    const styles = inlineStyle(source);
+    const copyStyles = inlineStyle(copy);
+    if (styles && copyStyles) {
+      for (const property of styles) {
+        const value = styles.getPropertyValue(property);
+        if (isVisualValue(value)) copyStyles.setProperty(property, value, styles.getPropertyPriority(property));
+        else incomplete = true;
+      }
+    }
+
+    // Keep styles from other draft changes without copying this move's own hide rule.
+    const places = source.getAttribute(TARGET_ATTR)?.split(" ").filter((place) => place !== String(index));
+    if (places?.length) copy.setAttribute(TARGET_ATTR, places.join(" "));
+    // A textarea's initial value lives in a text node, not its value attribute.
+    if (tag === "textarea") return copy;
+    for (const child of source.childNodes) {
+      if (child instanceof Text) copy.append(doc.createTextNode(child.data));
+      if (!(child instanceof Element) || child.matches(EXT_OVERLAY_SELECTOR)) continue;
+      const view = buildView(child);
+      if (view) copy.append(view);
+      else incomplete = true;
+    }
+    return copy;
+  };
+
+  const view = buildView(element);
+  if (!view) return null;
+  view.setAttribute("inert", "");
+  return { element: view, incomplete };
 }
 
 function insert(element: Element, to: Element, position: DraftPosition): void {
@@ -139,8 +236,14 @@ export class DraftPage {
   }
 
   private report(): void {
-    const missed = this.applied.filter(({ targets }) => targets.length === 0).length;
-    this.onChange({ missed, gaveUp: this.gaveUp });
+    const missed = new Set<number>();
+    this.applied.forEach(({ targets }, index) => {
+      if (targets.length === 0) missed.add(index);
+    });
+    for (const { index, view } of this.copies) {
+      if (!view || view.incomplete) missed.add(index);
+    }
+    this.onChange({ missed: missed.size, gaveUp: this.gaveUp });
   }
 
   private apply({ changes }: PageDraft): void {
@@ -163,16 +266,21 @@ export class DraftPage {
         }
       } else if (change.op === "move") {
         const [to] = second;
-        targets = to ? first.filter((el) => !el.contains(to)) : [];
-        for (const source of targets) {
-          if (!to) continue;
-          const moved: MovedCopy = { source, index, copy: copyOf(source) };
-          this.copies.push(moved);
-          this.add(moved.copy, to, change.position);
-          this.undo.push(() => moved.copy.remove());
-          added.push(moved.copy);
+        targets = [];
+        if (to) {
+          for (const source of first) {
+            if (source.contains(to)) continue;
+            const view = copyOf(source, index);
+            const moved: MovedCopy = { source, index, view };
+            this.copies.push(moved);
+            if (!view) continue;
+            this.add(view.element, to, change.position);
+            this.undo.push(() => moved.view?.element.remove());
+            targets.push(source);
+            added.push(view.element);
+          }
         }
-        this.style(sheet, targets, index, { display: "none" });
+        if (targets.length) this.style(sheet, targets, index, { display: "none" });
       } else if (change.op === "hide") {
         this.style(sheet, targets, index, { display: "none" });
       } else if (change.op === "style") {
@@ -198,20 +306,18 @@ export class DraftPage {
     insert(element, to, position);
   }
 
-  /** The page changed what a moved copy was made from, such as a counter. */
-  private copyAgain(moved: MovedCopy): void {
-    const before = moved.copy;
-    moved.copy = copyOf(moved.source);
-    // The original is hidden by its place in the draft, which the copy must not take over.
-    const places = moved.copy.getAttribute(TARGET_ATTR)?.split(" ") ?? [];
-    const others = places.filter((place) => place !== String(moved.index));
-    if (others.length > 0) moved.copy.setAttribute(TARGET_ATTR, others.join(" "));
-    else moved.copy.removeAttribute(TARGET_ATTR);
-    moved.copy.setAttribute(ADDED_ATTR, "");
-    before.replaceWith(moved.copy);
-    for (const item of this.applied) {
-      item.added = item.added.map((el) => (el === before ? moved.copy : el));
-    }
+  /** Replace the view in place unless the source must be hidden or shown again. */
+  private copyAgain(moved: MovedCopy): boolean {
+    const before = moved.view?.element;
+    const view = copyOf(moved.source, moved.index);
+    if (!before || !view) return !before && !view;
+    moved.view = view;
+    view.element.setAttribute(ADDED_ATTR, "");
+    before.replaceWith(view.element);
+    const added = this.applied[moved.index]?.added;
+    const slot = added?.indexOf(before) ?? -1;
+    if (added && slot >= 0) added[slot] = view.element;
+    return true;
   }
 
   private style(
@@ -223,7 +329,10 @@ export class DraftPage {
     for (const el of targets) {
       const before = el.getAttribute(TARGET_ATTR);
       el.setAttribute(TARGET_ATTR, [before, index].filter((v) => v !== null).join(" "));
-      this.undo.push(() => el.removeAttribute(TARGET_ATTR));
+      this.undo.push(() => {
+        if (before === null) el.removeAttribute(TARGET_ATTR);
+        else el.setAttribute(TARGET_ATTR, before);
+      });
     }
     // The ids are never on a page. They make this win over the page's own important styles.
     sheet.insertRule(
@@ -272,6 +381,7 @@ export class DraftPage {
     this.undo = [];
     this.applied = [];
     this.copies = [];
+    this.stale.clear();
     this.texts.clear();
     this.attributes.clear();
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== this.sheet);
@@ -333,9 +443,11 @@ export class DraftPage {
     if (this.isIntact()) {
       if (stale.length === 0) return;
       this.observer?.disconnect();
-      for (const moved of stale) this.copyAgain(moved);
-      this.observe();
-      return;
+      if (stale.every((moved) => this.copyAgain(moved))) {
+        this.observe();
+        this.report();
+        return;
+      }
     }
     const now = Date.now();
     this.refreshes = [...this.refreshes.filter((at) => now - at < REFRESH_WINDOW_MS), now];
