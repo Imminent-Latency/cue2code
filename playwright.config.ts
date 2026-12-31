@@ -40,6 +40,10 @@ export default defineConfig({
       testMatch: /extension-chromium\.spec\.ts/,
     },
     {
+      name: "page-tools-chromium",
+      testMatch: /page-tools-chromium\.spec\.ts/,
+    },
+    {
       name: "extension-firefox",
       testMatch: /extension-firefox\.spec\.ts/,
     },

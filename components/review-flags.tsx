@@ -1,7 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Group, Select } from "@mantine/core";
-import { Download, Info, RefreshCw } from "lucide-react";
+import { Check, Copy, Download, Info, RefreshCw } from "lucide-react";
+import {
+  formatAnnotationsForAgent,
+  formatSourceLocation,
+  type PageAnnotation,
+} from "@cue2code/page-tools";
 import CoachText from "./coach-text";
 import { useManagedToast } from "./overlay-toast";
 import { LoadingRows } from "./ui";
@@ -29,6 +34,7 @@ export default function ReviewFlags({
     [loadingDetail, setLoadingDetail] = useState(Boolean(initialId)),
     [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copiedAgent, setCopiedAgent] = useState(false);
   const load = useCallback(async () => {
     setLoadingList(true);
     try {
@@ -121,8 +127,37 @@ export default function ReviewFlags({
           label: string;
           selector: string;
           rect: { x: number; y: number; width: number; height: number };
+          componentPath?: string[];
+          sourceLocation?: {
+            filePath: string;
+            line?: number;
+            column?: number;
+            componentName?: string;
+          };
           textSnippet?: string;
         };
+        annotations?: Array<{
+          id: string;
+          number: number;
+          comment: string;
+          url: string;
+          point: { xPct: number; yPct: number; clientX?: number; clientY?: number };
+          element?: {
+            label: string;
+            selector: string;
+            tagName: string;
+            rect: { x: number; y: number; width: number; height: number };
+            componentName?: string;
+            componentPath?: string[];
+            sourceLocation?: {
+              filePath: string;
+              line?: number;
+              column?: number;
+              componentName?: string;
+            };
+            textSnippet?: string;
+          };
+        }>;
       }
     | undefined;
   const pageTarget =
@@ -130,7 +165,9 @@ export default function ReviewFlags({
       ? detail.bundle.target
       : undefined;
   const reportElement = pageTarget?.selectedElement ?? captured?.selectedElement;
+  const reportAnnotations = pageTarget?.annotations ?? captured?.annotations ?? [];
   const reportViewport = pageTarget?.viewport ?? captured?.viewport;
+  const reportElementSource = formatSourceLocation(reportElement?.sourceLocation);
   const highlightBox =
     reportElement && reportViewport
       ? computeHighlightPercentBox(reportElement.rect, reportViewport)
@@ -300,6 +337,65 @@ export default function ReviewFlags({
                 </p>
                 <p className="diag-detail-usage">{detail.bundle.traceNote}</p>
                 <Group gap="xs" className="diag-detail-actions">
+                  {(reportAnnotations.length > 0 || reportElement) && (
+                    <Button
+                      variant="default"
+                      size="xs"
+                      leftSection={
+                        copiedAgent ? <Check size={14} /> : <Copy size={14} />
+                      }
+                      onClick={() => {
+                        const md = formatAnnotationsForAgent({
+                          url: pageTarget?.url ?? captured?.url,
+                          pageTitle: pageTarget?.pageTitle,
+                          viewport: reportViewport,
+                          summaryNote: detail.note,
+                          selectedElement: reportElement
+                            ? {
+                                label: reportElement.label,
+                                selector: reportElement.selector,
+                                tagName:
+                                  "tagName" in reportElement &&
+                                  typeof reportElement.tagName === "string"
+                                    ? reportElement.tagName
+                                    : "element",
+                                rect: reportElement.rect,
+                                componentPath: reportElement.componentPath,
+                                sourceLocation: reportElement.sourceLocation,
+                              }
+                            : undefined,
+                          annotations: reportAnnotations.map(
+                            (ann): PageAnnotation => ({
+                              id: ann.id,
+                              number: ann.number,
+                              comment: ann.comment,
+                              url: ann.url,
+                              point: {
+                                xPct: ann.point.xPct,
+                                yPct: ann.point.yPct,
+                                clientX: ann.point.clientX ?? 0,
+                                clientY: ann.point.clientY ?? 0,
+                                pageX: ann.point.clientX ?? 0,
+                                pageY: ann.point.clientY ?? 0,
+                              },
+                              element: ann.element,
+                              createdAt: detail.createdAt,
+                              updatedAt: detail.createdAt,
+                            }),
+                          ),
+                        });
+                        try {
+                          void navigator.clipboard?.writeText(md);
+                        } catch {
+                          /* Ignore clipboard restriction. */
+                        }
+                        setCopiedAgent(true);
+                        setTimeout(() => setCopiedAgent(false), 1600);
+                      }}
+                    >
+                      {copiedAgent ? "Copied" : "Copy for agent"}
+                    </Button>
+                  )}
                   <Button
                     variant="default"
                     size="xs"
@@ -338,14 +434,70 @@ export default function ReviewFlags({
                           }}
                         />
                       )}
+                      {reportAnnotations.map((ann) => (
+                        <span
+                          key={ann.id}
+                          className="report-screenshot-pin"
+                          style={{
+                            left: `${ann.point.xPct}%`,
+                            top: `${ann.point.yPct}%`,
+                          }}
+                          title={`#${ann.number}: ${ann.comment}`}
+                        >
+                          {ann.number}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 )}
                 {reportElement && (
                   <p className="diag-detail-meta review-captured-selector">
-                    Selected area: <strong>{reportElement.label}</strong> (
-                    <code>{reportElement.selector}</code>)
+                    Selected area: <strong>{reportElement.label}</strong>
+                    {reportElementSource ? (
+                      <>
+                        {" "}
+                        · <code>{reportElementSource}</code>
+                      </>
+                    ) : null}
+                    {reportElement.componentPath?.length ? (
+                      <> · {reportElement.componentPath.join(" › ")}</>
+                    ) : null}{" "}
+                    (<code>{reportElement.selector}</code>)
                   </p>
+                )}
+                {reportAnnotations.length > 0 && (
+                  <div className="review-captured-message">
+                    <h4>Pinned comments ({reportAnnotations.length})</h4>
+                    <ul className="review-annotations-list">
+                      {reportAnnotations.map((ann) => {
+                        const src = formatSourceLocation(
+                          ann.element?.sourceLocation,
+                        );
+                        return (
+                          <li key={ann.id} className="review-annotation-item">
+                            <span className="report-pin-badge">#{ann.number}</span>
+                            <div className="review-annotation-body">
+                              <div className="review-annotation-head">
+                                <strong>{ann.element?.label ?? "Page note"}</strong>
+                                {src && <code>{src}</code>}
+                              </div>
+                              <p>{ann.comment.trim() || "(no comment text)"}</p>
+                              {ann.element && (
+                                <div className="review-annotation-meta">
+                                  {ann.element.componentPath?.length ? (
+                                    <span>
+                                      {ann.element.componentPath.join(" › ")}
+                                    </span>
+                                  ) : null}
+                                  <code>{ann.element.selector}</code>
+                                </div>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
                 )}
                 {capturedText && (
                   <div className="review-captured-message">

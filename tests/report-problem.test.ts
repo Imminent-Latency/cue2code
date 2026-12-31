@@ -10,7 +10,11 @@ import { MantineProvider } from "@mantine/core";
 import { TraceStore } from "../lib/agent-traces";
 import { ReviewFlags } from "../lib/review-flags";
 import { reviewFlagInputSchema } from "../lib/review-flag-types";
-import { computeHighlightPercentBox } from "../lib/page-inspector";
+import {
+  computeHighlightPercentBox,
+  cue2codePageInspector,
+  defaultCategoryForElement,
+} from "../lib/page-inspector";
 import { GET, POST } from "../app/api/review-flags/route";
 import {
   AiFeedbackPrompt,
@@ -24,6 +28,77 @@ import { WorkbenchToolbar } from "../components/workbench";
 function render(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MantineProvider, null, node));
 }
+
+test("a report on a nested card keeps the nearest report region", (t) => {
+  class ReportNode {
+    parentElement: ReportNode | null = null;
+    constructor(
+      readonly tagName: string,
+      readonly box: { x: number; y: number; width: number; height: number },
+      readonly dataset: Record<string, string> = {},
+      readonly children: ReportNode[] = [],
+    ) {
+      for (const child of children) child.parentElement = this;
+    }
+
+    get className() { return this.tagName === "DIV" ? "panel" : ""; }
+    get childElementCount() { return this.children.length; }
+    get innerText() { return "Session recommendation"; }
+    getBoundingClientRect() { return { ...this.box, left: this.box.x, top: this.box.y }; }
+    getAttribute(name: string) {
+      if (!name.startsWith("data-")) return null;
+      const key = name.slice(5).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+      return this.dataset[key] ?? null;
+    }
+    closest() { return null; }
+    querySelector() { return null; }
+    querySelectorAll() { return []; }
+  }
+
+  const hit = new ReportNode("H3", { x: 90, y: 160, width: 270, height: 26 });
+  const card = new ReportNode(
+    "DIV", { x: 64, y: 140, width: 460, height: 220 },
+    { reportRegion: "prescription", reportPrescriptionId: "next-session" }, [hit],
+  );
+  const turn = new ReportNode(
+    "ARTICLE", card.box,
+    { reportRegion: "coaching-message", reportLabel: "Chat reply" }, [card],
+  );
+  const thread = new ReportNode("DIV", { x: 24, y: 56, width: 760, height: 560 }, {}, [turn]);
+  const shell = new ReportNode("MAIN", { x: 0, y: 40, width: 1000, height: 620 }, {}, [thread]);
+  const body = new ReportNode("BODY", { x: 0, y: 0, width: 1280, height: 800 }, {}, [shell]);
+  const html = new ReportNode("HTML", body.box, {}, [body]);
+  let hits = [hit, card, turn, thread, shell];
+  const globals = {
+    HTMLElement: ReportNode,
+    document: { documentElement: html, body, elementsFromPoint: () => hits },
+  };
+  for (const key of Object.keys(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+  Object.defineProperties(globalThis, {
+    HTMLElement: { configurable: true, value: globals.HTMLElement },
+    document: { configurable: true, value: globals.document },
+  });
+
+  for (const expected of [hit, card]) {
+    const result = cue2codePageInspector.getComponentChainAtPoint(100, 170, undefined, {
+      width: 1280, height: 800,
+    });
+    assert.ok(result);
+    const selected = result.chain[result.defaultIndex]!;
+    const inspected = cue2codePageInspector.inspectElement(selected);
+    assert.equal(inspected.semantic?.region, "prescription");
+    assert.equal(inspected.semantic?.prescriptionId, "next-session");
+    assert.equal(defaultCategoryForElement(inspected), "Poor recommendation");
+    assert.equal(selected, expected);
+    hits = hits.slice(1);
+  }
+});
 
 test("computeHighlightPercentBox clamps rect bounds to viewport percentages", () => {
   assert.deepEqual(
@@ -193,6 +268,82 @@ test("reviewFlagInputSchema accepts Feature suggestion reports without screensho
   });
   assert.equal(parsed.category, "Feature suggestion");
   assert.equal(parsed.target.kind, "page-report");
+});
+
+test("ReviewFlags persists page-report annotations with componentPath and sourceLocation", async () => {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-ann-test-"));
+  try {
+    const dbPath = path.join(tempDir, "diagnostics.sqlite");
+    const log = await TraceStore.open(dbPath);
+    const flags = await ReviewFlags.open(log);
+    const reportId = randomUUID();
+    const created = await flags.create({
+      id: reportId,
+      category: "Feature suggestion",
+      note: "Two UI tweaks on Today page",
+      target: {
+        kind: "page-report",
+        url: "http://127.0.0.1:4318/",
+        pageTitle: "Cue2Code",
+        viewport: { width: 1280, height: 800 },
+        capturedAt: Date.now(),
+        annotations: [
+          {
+            id: "pin-1",
+            number: 1,
+            comment: "Wrap notification copy",
+            url: "http://127.0.0.1:4318/",
+            point: { xPct: 72.5, yPct: 3.5, clientX: 928, clientY: 28 },
+            element: {
+              label: "<WhatsNewButton>",
+              selector: "header > button.whats-new-btn",
+              tagName: "button",
+              rect: { x: 910, y: 14, width: 28, height: 28 },
+              componentName: "WhatsNewButton",
+              componentPath: ["Workspace", "WhatsNewButton"],
+              sourceLocation: {
+                filePath: "components/whats-new.tsx",
+                line: 64,
+                column: 9,
+                componentName: "WhatsNewButton",
+              },
+            },
+          },
+          {
+            id: "pin-2",
+            number: 2,
+            comment: "Soften composer border",
+            url: "http://127.0.0.1:4318/",
+            point: { xPct: 50, yPct: 86, clientX: 640, clientY: 688 },
+            element: {
+              label: "Today composer",
+              selector: "div.today-chat-composer",
+              tagName: "div",
+              rect: { x: 300, y: 640, width: 680, height: 96 },
+              componentPath: ["Workspace", "TodayChatView"],
+              sourceLocation: {
+                filePath: "components/today-chat-view.tsx",
+                line: 540,
+              },
+            },
+          },
+        ],
+      },
+    });
+    assert.equal(created.selectedLabel, "2 pinned comments");
+    const target = created.bundle.target as {
+      annotations?: Array<{ element?: { sourceLocation?: { filePath: string; line?: number } } }>;
+    };
+    assert.equal(target.annotations?.length, 2);
+    assert.equal(
+      target.annotations?.[0]?.element?.sourceLocation?.filePath,
+      "components/whats-new.tsx",
+    );
+    assert.equal(target.annotations?.[0]?.element?.sourceLocation?.line, 64);
+    await log.close();
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
 
 test("AiFeedbackPrompt inline collapses to saved summary on hydration and supports Edit mode", () => {

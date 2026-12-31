@@ -13,6 +13,45 @@ export const reviewCategories = [
   "Other",
 ] as const;
 
+export const sourceLocationSchema = z.object({
+  filePath: z.string().max(500),
+  line: z.number().int().positive().optional(),
+  column: z.number().int().positive().optional(),
+  componentName: z.string().max(200).optional(),
+});
+
+export const pageAnnotationSchema = z.object({
+  id: z.string().max(120),
+  number: z.number().int().positive(),
+  comment: z.string().max(4000),
+  url: z.string().max(2000),
+  point: z.object({
+    xPct: z.number(),
+    yPct: z.number(),
+    clientX: z.number().optional(),
+    clientY: z.number().optional(),
+  }),
+  element: z
+    .object({
+      label: z.string().max(300),
+      selector: z.string().max(500),
+      tagName: z.string().max(60),
+      rect: z.object({
+        x: z.number(),
+        y: z.number(),
+        width: z.number(),
+        height: z.number(),
+      }),
+      componentName: z.string().max(200).optional(),
+      componentPath: z.array(z.string().max(200)).max(24).optional(),
+      sourceLocation: sourceLocationSchema.optional(),
+      textSnippet: z.string().max(1000).optional(),
+    })
+    .optional(),
+});
+
+export type PageAnnotationPayload = z.infer<typeof pageAnnotationSchema>;
+
 export const pageReportTargetSchema = z.object({
   kind: z.literal("page-report"),
   url: z.string().max(2000),
@@ -33,6 +72,9 @@ export const pageReportTargetSchema = z.object({
         width: z.number(),
         height: z.number(),
       }),
+      componentName: z.string().max(200).optional(),
+      componentPath: z.array(z.string().max(200)).max(24).optional(),
+      sourceLocation: sourceLocationSchema.optional(),
       textSnippet: z.string().max(1000).optional(),
       semantic: z
         .object({
@@ -48,6 +90,7 @@ export const pageReportTargetSchema = z.object({
         .optional(),
     })
     .optional(),
+  annotations: z.array(pageAnnotationSchema).max(100).optional(),
   codeSnapshot: z
     .object({
       source: z.string().max(2_000_000),
