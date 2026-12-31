@@ -15569,6 +15569,10 @@ body.report-picking-active .toast-stack {
   background: var(--wb-well);
   border-color: var(--wb-border);
 }
+/* The server renders the chat. Hide it until the stored classic view takes over. */
+[data-today-mode="classic"] .today-chat-page :is(.today-chat-shell, .section-switch) {
+  visibility: hidden;
+}
 .page-content.today-chat-page {
   max-width: none;
   width: 100%;
