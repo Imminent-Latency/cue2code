@@ -156,20 +156,28 @@ test("discoverA2aAgentCard supports v1.0 agent-card.json, v0.3 agent.json fallba
 
 test("agents get a page address without its query, login or tokens", () => {
   for (const [url, shared] of [
-    ["https://app.example/reset?token=secret#top", "https://app.example/reset#top"],
-    ["https://app.example/#design-tokens", "https://app.example/#design-tokens"],
-    ["https://app.example/#secret8f3a91c2", "https://app.example/"],
-    ["https://app.example/cb#access_token=secret/x&state=1", "https://app.example/cb"],
-    ["https://app.example/#/settings?key=secret", "https://app.example/#/settings"],
-    ["https://app.example/docs#component/Button", "https://app.example/docs#component/Button"],
+    ["https://app.example/reset?token=secret", "https://app.example/reset"],
+    ["https://app.example/cb#access_token=secret&state=1", "https://app.example/cb"],
+    // A token can look like a route or a word.
+    ["https://app.example/#/invite/secret", "https://app.example/"],
+    ["https://app.example/#secret", "https://app.example/"],
     ["https://me:secret@app.example/a", "https://app.example/a"],
     ["data:text/html,secret", "data:"],
     ["not a url?token=secret", "not a url"],
   ] as const)
     assert.equal(shareableUrl(url), shared);
+  // Agreeing to one hash says nothing about the next one, or about the query.
+  assert.equal(
+    shareableUrl("https://app.example/?token=secret#/settings", "#/settings"),
+    "https://app.example/#/settings",
+  );
+  assert.equal(
+    shareableUrl("https://app.example/#/invite/secret", "#/settings"),
+    "https://app.example/",
+  );
 
-  const page = "https://app.example/reset?token=secret";
-  const other = "https://app.example/invite?code=secret";
+  const page = "https://app.example/reset?token=secret#/settings";
+  const other = "https://app.example/invite#/code/secret";
   const mark = {
     id: "m",
     number: 1,
@@ -178,6 +186,7 @@ test("agents get a page address without its query, login or tokens", () => {
   };
   const payload = buildFeedbackPayload({
     url: page,
+    sharedHash: "#/settings",
     annotations: [
       {
         ...mark,
@@ -192,9 +201,12 @@ test("agents get a page address without its query, login or tokens", () => {
   assert.doesNotMatch(JSON.stringify(payload), /secret/);
   assert.match(
     payload.markdown,
-    /URL: https:\/\/app\.example\/reset \(the rest of the address was left out\)/,
+    /URL: https:\/\/app\.example\/reset#\/settings \(the rest of the address was left out\)/,
   );
-  assert.match(payload.markdown, /Page: https:\/\/app\.example\/invite/);
+  assert.match(
+    payload.markdown,
+    /Page: https:\/\/app\.example\/invite \(the rest of the address was left out\)/,
+  );
 });
 
 test("createA2aClient streams v1.0 & v0.3 SSE, sends structured+file parts, falls back to proxy and message/send, and cancels", async () => {

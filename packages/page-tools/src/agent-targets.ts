@@ -25,6 +25,8 @@ export type BuildFeedbackPayloadInput<
   TExtra = Record<string, unknown>,
 > = {
   url?: string;
+  /** See `shareableUrl`. */
+  sharedHash?: string;
   pageTitle?: string;
   viewport?: ViewportSize;
   /** Set when the page has only part of the viewport's width. */
@@ -49,10 +51,6 @@ function withoutUrl<T extends { url: string }>({ url: _url, ...item }: T) {
   return item;
 }
 
-function withShareableUrl<T extends { url: string }>(item: T): T {
-  return { ...item, url: shareableUrl(item.url) };
-}
-
 export function buildFeedbackPayload<
   TSemantic = Record<string, unknown>,
   TExtra = Record<string, unknown>,
@@ -63,6 +61,10 @@ export function buildFeedbackPayload<
     ...(input.viewport ? { viewport: input.viewport } : {}),
     ...(input.pageWidth ? { pageWidth: input.pageWidth } : {}),
   } : undefined;
+  const withShareableUrl = <T extends { url: string }>(item: T): T => ({
+    ...item,
+    url: shareableUrl(item.url, input.sharedHash),
+  });
   const annotations = input.annotations?.filter((a) => a.comment.trim()) ?? [];
   const regions = input.regions ?? [];
   const selectedElement = input.selectedElement;
@@ -88,6 +90,7 @@ export function buildFeedbackPayload<
 
   const markdown = formatAnnotationsForAgent({
     ...page,
+    sharedHash: input.sharedHash,
     summaryNote: input.summaryNote,
     selectedElement,
     annotations,

@@ -33,11 +33,11 @@ export function pageKey(url: string, isSection = namesElement): string {
 }
 
 /**
- * The part of an address that may leave the browser. A query, a login and most hashes can
- * hold sign-in tokens, so only the path and a hash that names a page stay: a route such as
- * `#/settings`, or plain words such as `#design-tokens`.
+ * The part of an address that may leave the browser. A login, a query and a hash can hold
+ * sign-in tokens, and no pattern tells a token from a page name. So a hash only stays when
+ * it is `sharedHash`, the exact one the user agreed to send.
  */
-export function shareableUrl(url: string): string {
+export function shareableUrl(url: string, sharedHash?: string): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -46,17 +46,14 @@ export function shareableUrl(url: string): string {
   }
   // The path of a `data:` address is the page itself.
   if (!/^(?:https?|file):$/.test(parsed.protocol)) return parsed.protocol;
-  const route = parsed.hash.split(/[?&=]/, 1)[0]!;
-  const namesPage =
-    route.includes("/") || (route === parsed.hash && /^#!?[a-z_-]{1,40}$/i.test(route));
-  return `${parsed.protocol}//${parsed.host}${parsed.pathname}${namesPage ? route : ""}`;
+  const hash = parsed.hash === sharedHash ? parsed.hash : "";
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname}${hash}`;
 }
 
-function sharedUrlLine(url: string): string {
+function sharedUrlLine(url: string, sharedHash?: string): string {
+  const shared = shareableUrl(url, sharedHash);
   // Without this an agent could take a page that needs its query for a broken one.
-  const shared = shareableUrl(url);
-  const cut =
-    /\?|^\w+:\/\/[^/?#]*@/.test(url) || (url.includes("#") && !shared.includes("#"));
+  const cut = URL.canParse(url) && new URL(url).href !== shared;
   return `${literal(shared)}${cut ? " (the rest of the address was left out)" : ""}`;
 }
 
@@ -83,6 +80,8 @@ export type FormatAnnotationsForAgentOptions<
   TExtra = Record<string, unknown>,
 > = {
   url?: string;
+  /** See `shareableUrl`. */
+  sharedHash?: string;
   pageTitle?: string;
   viewport?: ViewportSize;
   /** Set when the page has only part of the viewport's width. */
@@ -151,7 +150,7 @@ export function formatAnnotationsForAgent<
 >(options: FormatAnnotationsForAgentOptions<TSemantic, TExtra>): string {
   const lines: string[] = ["## UI Feedback"];
   if (options.url) {
-    lines.push(`- URL: ${sharedUrlLine(options.url)}`);
+    lines.push(`- URL: ${sharedUrlLine(options.url, options.sharedHash)}`);
     if (options.viewport) {
       const { width, height } = options.viewport;
       lines.push(
@@ -201,7 +200,7 @@ export function formatAnnotationsForAgent<
       const comment = ann.comment.trim() ? ann.comment : "(no comment text)";
       lines.push(`${marker}**${literal(label)}** — ${indentContinuation(comment, indent)}`);
       if (options.url && ann.url && !isSamePage(ann.url, options.url)) {
-        lines.push(`${indent}- Page: ${sharedUrlLine(ann.url)}`);
+        lines.push(`${indent}- Page: ${sharedUrlLine(ann.url, options.sharedHash)}`);
       }
       if (ann.element) pushElementDetails(lines, ann.element, indent);
     }

@@ -1,5 +1,6 @@
 import {
   buildFeedbackPayload,
+  shareableUrl,
   type AcpPermissionMode,
   type AgentFeedbackPayload,
   type AgentTarget,
@@ -46,6 +47,8 @@ export type SendInput = {
   isFollowUp: boolean;
   includePage: boolean;
   url: string;
+  /** The part after `#`, when the user agreed to send exactly this one. */
+  sharedHash?: string;
   pageTitle?: string;
   viewport: ViewportSize;
   /** Set when the page shares the window with the docked sidebar. */
@@ -90,7 +93,9 @@ export function planSend(input: SendInput): SendPlan {
   const picked = input.selectedElement;
   const selectedElement =
     isFollowUp && picked?.selector === chat.contextSignature ? undefined : picked;
-  const sendsPage = input.includePage && (!isFollowUp || chat.page !== input.url);
+  const sendsPage =
+    input.includePage &&
+    (!isFollowUp || chat.page !== shareableUrl(input.url, input.sharedHash));
   const sendsScreenshot = input.includeScreenshot || strokes.length > 0;
   const selections = [
     ...regions.map((r) => ({ id: r.id, label: `Region #${r.number}` })),
@@ -216,6 +221,7 @@ export function composeMessage(
         ...(input.includePage
           ? {
               url: input.url,
+              sharedHash: input.sharedHash,
               pageTitle: input.pageTitle,
               viewport: input.viewport,
               pageWidth: input.pageWidth,
@@ -249,7 +255,7 @@ export function composeMessage(
       marks,
       shotIds,
       ...(selectedElement ? { contextSignature: selectedElement.selector } : {}),
-      ...(plan.sendsPage ? { page: input.url } : {}),
+      ...(plan.sendsPage ? { page: shareableUrl(input.url, input.sharedHash) } : {}),
     },
     userText: instruction
       ? [instruction, attached].filter(Boolean).join(" · ")

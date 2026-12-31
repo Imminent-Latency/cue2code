@@ -209,10 +209,8 @@ function isMacPlatform(): boolean {
 
 function shortPageLabel(url: string): string {
   try {
-    // The label shows what an agent gets, which leaves out the query.
+    // The label shows what an agent gets. The part after `#` has its own chip.
     const parsed = new URL(shareableUrl(url));
-    // The part that tells an app's pages apart. A long path in front of it would hide it.
-    if (parsed.hash) return parsed.hash;
     return parsed.pathname === "/" ? parsed.host : parsed.pathname;
   } catch {
     return url || "Current page";
@@ -498,6 +496,10 @@ export function ExtensionAgentDock({
   const [separateCopy, setSeparateCopy] = useState(false);
   const [pendingReview, setPendingReview] = useState<PendingReview | null>(null);
   const [includePageContext, setIncludePageContext] = useState(true);
+  /** The one hash the user agreed to send. Another page's hash needs another click. */
+  const [agreedHash, setAgreedHash] = useState("");
+  const urlHash = URL.canParse(url) ? new URL(url).hash : "";
+  const sharedHash = urlHash && urlHash === agreedHash ? urlHash : undefined;
   const [includeScreenshot, setIncludeScreenshot] = useState(false);
   const [includeOtherPages, setIncludeOtherPages] = useState(false);
   const [draft, setDraft] = useState("");
@@ -952,6 +954,7 @@ export function ExtensionAgentDock({
       canContinueSession(selectedTarget, activeSession, savedWorkspace),
     includePage: includePageContext,
     url,
+    sharedHash,
     pageTitle,
     viewport,
     ...(paneWidth ? { pageWidth: viewport.width - paneWidth } : {}),
@@ -1441,6 +1444,7 @@ export function ExtensionAgentDock({
   const copyPayload = () => {
     const text = formatAnnotationsForAgent({
       url,
+      sharedHash,
       pageTitle,
       viewport,
       summaryNote: draft.trim() || undefined,
@@ -2762,6 +2766,24 @@ export function ExtensionAgentDock({
           >
             <span className="pt-chip-label">Page: {shortPageLabel(url)}</span>
           </button>
+          {includePageContext && urlHash && (
+            <button
+              type="button"
+              className={`pt-chip${sharedHash ? " is-attached" : ""}`}
+              aria-pressed={Boolean(sharedHash)}
+              {...tip(
+                "Address after #",
+                sharedHash
+                  ? `The agent is told ${urlHash}. Click to leave it out.`
+                  : `Not sent, because it can hold a sign-in token. Click to send ${urlHash}`,
+              )}
+              onClick={() => setAgreedHash(sharedHash ? "" : urlHash)}
+            >
+              <span className="pt-chip-label">
+                {sharedHash ? urlHash : `Add ${urlHash}`}
+              </span>
+            </button>
+          )}
 
           {regions.map((region) => (
             <span

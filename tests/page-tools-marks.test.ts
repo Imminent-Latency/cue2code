@@ -330,6 +330,18 @@ test("a message can be sent when, and only when, it says something new", () => {
       { ...INPUT, includePage: true, isFollowUp: true, chat: { ...EMPTY_CHAT, page: "x" } },
       true,
     ],
+    [
+      "the same page with an address part the user has now agreed to send",
+      {
+        ...INPUT,
+        includePage: true,
+        isFollowUp: true,
+        url: `${INPUT.url}#/b`,
+        sharedHash: "#/b",
+        chat: { ...EMPTY_CHAT, page: INPUT.url },
+      },
+      true,
+    ],
     ["a drawing", drawn, true],
     ["a drawing that was sent, in a new chat", { ...drawn, sent }, false],
     ["a region that was sent", { ...INPUT, regions: [region("r1")], sent }, false],
