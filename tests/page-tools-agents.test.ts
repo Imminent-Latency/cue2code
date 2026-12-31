@@ -5,6 +5,7 @@ import {
   agentTurnPrompt,
   type AgentRunTurnRequest,
   buildFeedbackPayload,
+  shareableUrl,
   createA2aClient,
   createAgentDispatcher,
   createErrorCollector,
@@ -151,6 +152,49 @@ test("discoverA2aAgentCard supports v1.0 agent-card.json, v0.3 agent.json fallba
   assert.equal(resProxy.usedTransport, "proxy");
   assert.equal(resProxy.card.name, "Proxied Agent");
   assert.ok(calls.some((c) => c.url === "/api/page-tools/a2a"));
+});
+
+test("agents get a page address without its query, login or tokens", () => {
+  for (const [url, shared] of [
+    ["https://app.example/reset?token=secret#top", "https://app.example/reset#top"],
+    ["https://app.example/#design-tokens", "https://app.example/#design-tokens"],
+    ["https://app.example/#secret8f3a91c2", "https://app.example/"],
+    ["https://app.example/cb#access_token=secret/x&state=1", "https://app.example/cb"],
+    ["https://app.example/#/settings?key=secret", "https://app.example/#/settings"],
+    ["https://app.example/docs#component/Button", "https://app.example/docs#component/Button"],
+    ["https://me:secret@app.example/a", "https://app.example/a"],
+    ["data:text/html,secret", "data:"],
+    ["not a url?token=secret", "not a url"],
+  ] as const)
+    assert.equal(shareableUrl(url), shared);
+
+  const page = "https://app.example/reset?token=secret";
+  const other = "https://app.example/invite?code=secret";
+  const mark = {
+    id: "m",
+    number: 1,
+    createdAt: 1,
+    rect: { x: 0, y: 0, width: 10, height: 10 },
+  };
+  const payload = buildFeedbackPayload({
+    url: page,
+    annotations: [
+      {
+        ...mark,
+        comment: "Move this",
+        url: other,
+        point: { clientX: 1, clientY: 1, pageX: 1, pageY: 1, xPct: 1, yPct: 1 },
+        updatedAt: 1,
+      },
+    ],
+    regions: [{ ...mark, url: page, components: [] }],
+  });
+  assert.doesNotMatch(JSON.stringify(payload), /secret/);
+  assert.match(
+    payload.markdown,
+    /URL: https:\/\/app\.example\/reset \(the rest of the address was left out\)/,
+  );
+  assert.match(payload.markdown, /Page: https:\/\/app\.example\/invite/);
 });
 
 test("createA2aClient streams v1.0 & v0.3 SSE, sends structured+file parts, falls back to proxy and message/send, and cancels", async () => {

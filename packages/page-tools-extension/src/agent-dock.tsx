@@ -50,8 +50,8 @@ import {
 import {
   formatAnnotationsForAgent,
   formatSourceLocation,
-  pageKey,
   randomId,
+  shareableUrl,
   type A2aAgentTarget,
   type AcpAgentTarget,
   type AcpDiscoveryResult,
@@ -209,9 +209,10 @@ function isMacPlatform(): boolean {
 
 function shortPageLabel(url: string): string {
   try {
-    const parsed = new URL(url);
+    // The label shows what an agent gets, which leaves out the query.
+    const parsed = new URL(shareableUrl(url));
     // The part that tells an app's pages apart. A long path in front of it would hide it.
-    if (pageKey(url).includes("#")) return parsed.hash;
+    if (parsed.hash) return parsed.hash;
     return parsed.pathname === "/" ? parsed.host : parsed.pathname;
   } catch {
     return url || "Current page";

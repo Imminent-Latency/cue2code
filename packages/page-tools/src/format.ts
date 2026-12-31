@@ -32,6 +32,34 @@ export function pageKey(url: string, isSection = namesElement): string {
   return `${pathname}${search}${isRoute ? hash : ""}`;
 }
 
+/**
+ * The part of an address that may leave the browser. A query, a login and most hashes can
+ * hold sign-in tokens, so only the path and a hash that names a page stay: a route such as
+ * `#/settings`, or plain words such as `#design-tokens`.
+ */
+export function shareableUrl(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url.split(/[?#]/, 1)[0]!;
+  }
+  // The path of a `data:` address is the page itself.
+  if (!/^(?:https?|file):$/.test(parsed.protocol)) return parsed.protocol;
+  const route = parsed.hash.split(/[?&=]/, 1)[0]!;
+  const namesPage =
+    route.includes("/") || (route === parsed.hash && /^#!?[a-z_-]{1,40}$/i.test(route));
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname}${namesPage ? route : ""}`;
+}
+
+function sharedUrlLine(url: string): string {
+  // Without this an agent could take a page that needs its query for a broken one.
+  const shared = shareableUrl(url);
+  const cut =
+    /\?|^\w+:\/\/[^/?#]*@/.test(url) || (url.includes("#") && !shared.includes("#"));
+  return `${literal(shared)}${cut ? " (the rest of the address was left out)" : ""}`;
+}
+
 function isSamePage(a: string, b: string): boolean {
   try {
     return new URL(a).origin === new URL(b).origin && pageKey(a) === pageKey(b);
@@ -123,7 +151,7 @@ export function formatAnnotationsForAgent<
 >(options: FormatAnnotationsForAgentOptions<TSemantic, TExtra>): string {
   const lines: string[] = ["## UI Feedback"];
   if (options.url) {
-    lines.push(`- URL: ${literal(options.url)}`);
+    lines.push(`- URL: ${sharedUrlLine(options.url)}`);
     if (options.viewport) {
       const { width, height } = options.viewport;
       lines.push(
@@ -173,7 +201,7 @@ export function formatAnnotationsForAgent<
       const comment = ann.comment.trim() ? ann.comment : "(no comment text)";
       lines.push(`${marker}**${literal(label)}** — ${indentContinuation(comment, indent)}`);
       if (options.url && ann.url && !isSamePage(ann.url, options.url)) {
-        lines.push(`${indent}- Page: ${literal(ann.url)}`);
+        lines.push(`${indent}- Page: ${sharedUrlLine(ann.url)}`);
       }
       if (ann.element) pushElementDetails(lines, ann.element, indent);
     }

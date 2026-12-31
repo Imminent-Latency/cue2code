@@ -1,4 +1,4 @@
-import { formatAnnotationsForAgent } from "./format";
+import { formatAnnotationsForAgent, shareableUrl } from "./format";
 import type {
   A2aAgentTarget,
   AcpAgentTarget,
@@ -49,6 +49,10 @@ function withoutUrl<T extends { url: string }>({ url: _url, ...item }: T) {
   return item;
 }
 
+function withShareableUrl<T extends { url: string }>(item: T): T {
+  return { ...item, url: shareableUrl(item.url) };
+}
+
 export function buildFeedbackPayload<
   TSemantic = Record<string, unknown>,
   TExtra = Record<string, unknown>,
@@ -96,11 +100,11 @@ export function buildFeedbackPayload<
     markdown,
     ...(input.summaryNote?.trim() ? { prompt: input.summaryNote.trim() } : {}),
     structured: {
-      ...page,
+      ...(page ? withShareableUrl(page) : {}),
       ...(selectedElement ? { selectedElement } : {}),
-      annotations: page ? annotations : annotations.map(withoutUrl),
+      annotations: annotations.map(page ? withShareableUrl : withoutUrl),
       ...(regions.length > 0
-        ? { regions: page ? [...regions] : regions.map(withoutUrl) }
+        ? { regions: regions.map(page ? withShareableUrl : withoutUrl) }
         : {}),
       ...(input.sketchStrokeCount && input.sketchStrokeCount > 0
         ? { sketchStrokeCount: input.sketchStrokeCount }
