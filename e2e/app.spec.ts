@@ -115,6 +115,35 @@ test("Cue chat loads its thread over a slow connection without reloading it", as
   expect(loads - settled).toBeLessThanOrEqual(1);
 });
 
+test("a stored classic view never shows the chat first, and switching back shows it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("c2c:today-mode"))
+      localStorage.setItem("c2c:today-mode", "classic");
+    const seen = new Set<string>();
+    const sample = () => {
+      const chat = document.querySelector(".today-chat-shell");
+      if (chat && getComputedStyle(chat).visibility !== "hidden") seen.add("chat");
+      if (document.querySelector(".today-grid")) seen.add("classic");
+      document.documentElement.dataset.seenViews = [...seen].join(",");
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await dismissOnboardingIfPresent(page);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator(".today-grid")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-seen-views", "classic");
+
+  await page.getByText("Chat", { exact: true }).click();
+  await expect(page.locator(".today-chat-composer")).toBeVisible();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator(".today-chat-composer")).toBeVisible();
+});
+
 test("Settings Connections tabs, /extension wizard, and /settings/ide preferences", async ({
   page,
 }) => {

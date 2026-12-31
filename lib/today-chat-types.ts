@@ -6,6 +6,12 @@ export type TodayViewMode = (typeof TODAY_VIEW_MODES)[number];
 
 export const TODAY_MODE_STORAGE_KEY = "c2c:today-mode";
 
+/**
+ * Runs before first paint. The server always renders the chat, so a page that will
+ * switch to the classic view hides it until then (`data-today-mode` in globals.css).
+ */
+export const TODAY_MODE_BOOTSTRAP_SCRIPT = `;(()=>{try{if(localStorage.getItem("${TODAY_MODE_STORAGE_KEY}")==="classic")document.documentElement.dataset.todayMode="classic"}catch{}})();`;
+
 export function readStoredTodayMode(
   fallback: TodayViewMode = "cue",
 ): TodayViewMode {
@@ -22,6 +28,7 @@ export function readStoredTodayMode(
 
 export function writeStoredTodayMode(mode: TodayViewMode): void {
   if (typeof window === "undefined") return;
+  document.documentElement.dataset.todayMode = mode;
   try {
     window.localStorage.setItem(TODAY_MODE_STORAGE_KEY, mode);
   } catch {

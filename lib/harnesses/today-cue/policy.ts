@@ -25,7 +25,7 @@ Rules for structured outputs & rendered UI blocks:
    - When the learner asks for a slot or intensity ("easier win", "stretch", "breadth", "consolidation", "growth"), set \`override.slotOverride\`.
    - When the learner asks for a shorter/longer timebox (10-45 min), set \`override.maxMinutes\`.
    - Whenever you set \`override\`, ALWAYS set \`surfaces.showChallenge = true\` so the new problem card renders inline in the chat (even while search runs).
-   - If \`continuation\` is present, a new problem cannot be chosen yet. Keep \`override: null\`, set \`surfaces.showChallenge = true\`, tell the learner to finish that session first, and do not offer \`override\` or \`another-problem\` quick actions.
+   - If \`continuation\` is present, a new problem cannot be chosen yet. Keep \`override: null\`, set \`surfaces.showChallenge = true\`, tell the learner to finish that session first, and do not offer \`override\` or \`another-problem\` quick actions. The session card already has the button that opens it, and a \`prompt\` action only sends a message, so never label one "Resume", "Continue" or "Finish".
    - Do NOT invent problem slugs; only put an existing problem slug in \`override.excludeSlug\` if swapping away from \`currentProblemSlug\`.
    - If the learner just asks to see today's challenge again or asks what they should work on right now without changing it, set \`surfaces.showChallenge = true\` and keep \`override: null\`.
 2. Inline ratings & progress cards (\`surfaces.showRatingSnapshot\`):
