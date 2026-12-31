@@ -24,6 +24,7 @@ import {
   type TodayChallengeSnapshot,
   type TodayChatBlock,
   type TodayChatResponse,
+  type TodayQuickAction,
 } from "./today-chat-types";
 
 const inFlightOpenings = new WeakMap<
@@ -146,6 +147,13 @@ export async function getTodayChat(
   };
 }
 
+/** An unfinished session blocks a new problem, so buttons that ask for one would only fail. */
+function usableActions(actions: TodayQuickAction[], unfinished: boolean) {
+  return unfinished
+    ? actions.filter((a) => a.kind !== "override" && a.kind !== "another-problem")
+    : actions;
+}
+
 function buildCurrentChallengeSnapshot(
   prev: Awaited<ReturnType<typeof savedPrescription>>,
 ): TodayChallengeSnapshot | undefined {
@@ -259,11 +267,12 @@ export async function openTodayChat(
       });
     }
 
-    if (result.surfaces.quickActions.length > 0) {
-      blocks.push({
-        type: "action-row",
-        actions: result.surfaces.quickActions,
-      });
+    const actions = usableActions(
+      result.surfaces.quickActions,
+      Boolean(context.continuation),
+    );
+    if (actions.length > 0) {
+      blocks.push({ type: "action-row", actions });
     }
 
     const finalCheck = await db.todayChat.listByDay(validDay);
@@ -319,13 +328,6 @@ export async function sendTodayChatMessage(
   }));
 
   const context = await buildLearnerTodayContext(db, language, isPremium);
-  const userMessage = await db.todayChat.append({
-    dayKey: validDay,
-    role: "user",
-    text: input.message.trim(),
-    blocks: [],
-  });
-
   const result = await runTodayCue(
     {
       mode: "reply",
@@ -365,8 +367,10 @@ export async function sendTodayChatMessage(
 
   const blocks: TodayChatBlock[] = [];
   let prescriptionStatus: TodayChatResponse["prescriptionStatus"];
+  // The reply may promise a change that an unfinished session does not allow.
+  const refused = Boolean(context.continuation && result.override);
 
-  if (result.override) {
+  if (result.override && !refused) {
     if (!deps?.skipPrescriptionSearch) {
       prescriptionStatus = await startPrescription(
         db,
@@ -379,7 +383,7 @@ export async function sendTodayChatMessage(
       type: "challenge",
       mode: "updated",
     });
-  } else if (result.surfaces.showChallenge) {
+  } else if (refused || result.surfaces.showChallenge) {
     const snapshot = buildCurrentChallengeSnapshot(context.prev);
     blocks.push({
       type: "challenge",
@@ -425,24 +429,36 @@ export async function sendTodayChatMessage(
     });
   }
 
-  if (result.surfaces.quickActions.length > 0) {
-    blocks.push({
-      type: "action-row",
-      actions: result.surfaces.quickActions,
-    });
+  const actions = usableActions(
+    result.surfaces.quickActions,
+    Boolean(context.continuation),
+  );
+  if (actions.length > 0) {
+    blocks.push({ type: "action-row", actions });
   }
 
-  const assistantMessage = await db.todayChat.append({
-    dayKey: validDay,
-    role: "assistant",
-    text: result.reply,
-    blocks,
-    meta: {
-      ...(result.spoilerLeaked ? { spoilerLeaked: true } : {}),
-      ...(result.rewritten ? { rewritten: true } : {}),
-      ...(result.override ? { overrideApplied: true } : {}),
-    },
-  });
+  // Both are saved or neither is, so a failed turn can be sent again without a duplicate.
+  const { userMessage, assistantMessage } = await db.transaction(async () => ({
+    userMessage: await db.todayChat.append({
+      dayKey: validDay,
+      role: "user",
+      text: input.message.trim(),
+      blocks: [],
+    }),
+    assistantMessage: await db.todayChat.append({
+      dayKey: validDay,
+      role: "assistant",
+      text: refused
+        ? "You still have an unfinished session. Finish it from the card below, and then I can find you a different problem."
+        : result.reply,
+      blocks,
+      meta: {
+        ...(result.spoilerLeaked ? { spoilerLeaked: true } : {}),
+        ...(result.rewritten ? { rewritten: true } : {}),
+        ...(result.override && !refused ? { overrideApplied: true } : {}),
+      },
+    }),
+  }));
 
   return {
     dayKey: validDay,

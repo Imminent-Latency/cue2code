@@ -203,7 +203,8 @@ export default function TodayChatView({
           dayKey,
           language,
           isPremium: Boolean(connection?.isPremium),
-          timeOfDay: timeOfDayFor(now),
+          // `now` changes four times a second, and the thread would reload with it.
+          timeOfDay: timeOfDayFor(Date.now()),
         },
         { signal: controller.signal },
       )) as TodayChatResponse;
@@ -218,7 +219,7 @@ export default function TodayChatView({
       if (abortRef.current === controller) abortRef.current = undefined;
       setOpening(false);
     }
-  }, [agentStatus?.signedIn, connection?.isPremium, dayKey, language, now, state?.sandboxMode]);
+  }, [agentStatus?.signedIn, connection?.isPremium, dayKey, language, state?.sandboxMode]);
 
   useEffect(() => {
     if (state?.sandboxMode) {

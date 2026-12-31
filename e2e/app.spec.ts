@@ -76,6 +76,45 @@ test.describe("browser language and time zone differ from the server", () => {
   });
 });
 
+test("Cue chat loads its thread over a slow connection without reloading it", async ({
+  page,
+}) => {
+  let loads = 0;
+  await page.route("**/api/today-chat?*", async (route) => {
+    loads += 1;
+    const dayKey = new URL(route.request().url()).searchParams.get("day");
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route
+      .fulfill({
+        json: {
+          dayKey,
+          messages: [
+            {
+              id: "slow-1",
+              dayKey,
+              seq: 1,
+              role: "assistant",
+              text: "Saved reply from a slow server",
+              blocks: [],
+              createdAt: Date.now(),
+            },
+          ],
+        },
+      })
+      .catch(() => {});
+  });
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await dismissOnboardingIfPresent(page);
+  await expect(page.getByText("Saved reply from a slow server")).toBeVisible();
+
+  // The page clock ticks every 250 ms and must not load the thread again. One more load
+  // is fine: the thread reloads when a slow AI sign-in check finishes.
+  const settled = loads;
+  await page.waitForTimeout(1_500);
+  expect(loads - settled).toBeLessThanOrEqual(1);
+});
+
 test("Settings Connections tabs, /extension wizard, and /settings/ide preferences", async ({
   page,
 }) => {

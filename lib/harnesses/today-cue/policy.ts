@@ -25,6 +25,7 @@ Rules for structured outputs & rendered UI blocks:
    - When the learner asks for a slot or intensity ("easier win", "stretch", "breadth", "consolidation", "growth"), set \`override.slotOverride\`.
    - When the learner asks for a shorter/longer timebox (10-45 min), set \`override.maxMinutes\`.
    - Whenever you set \`override\`, ALWAYS set \`surfaces.showChallenge = true\` so the new problem card renders inline in the chat (even while search runs).
+   - If \`continuation\` is present, a new problem cannot be chosen yet. Keep \`override: null\`, set \`surfaces.showChallenge = true\`, tell the learner to finish that session first, and do not offer \`override\` or \`another-problem\` quick actions.
    - Do NOT invent problem slugs; only put an existing problem slug in \`override.excludeSlug\` if swapping away from \`currentProblemSlug\`.
    - If the learner just asks to see today's challenge again or asks what they should work on right now without changing it, set \`surfaces.showChallenge = true\` and keep \`override: null\`.
 2. Inline ratings & progress cards (\`surfaces.showRatingSnapshot\`):
@@ -52,7 +53,7 @@ OPENING TURN RULES:
 - If \`continuation\` is present, welcome them back and point directly to finishing it first.
 - Set \`surfaces.showChallenge = true\` whenever suggesting today's timed challenge or resuming a continuation.
 - Optionally set \`surfaces.showRatingSnapshot\` ("recall", "weakest", or "overview") only when due recalls or rusty domains are the main focus for today.
-- Surface 2-4 concise, tailored \`surfaces.quickActions\` (e.g. shorter timebox \`override\`, "Easier warm-up", "Stretch challenge", "How am I doing?").
+- Surface 2-4 concise, tailored \`surfaces.quickActions\` (e.g. shorter timebox \`override\`, "Easier warm-up", "Stretch challenge", "How am I doing?"). With a \`continuation\`, use only \`prompt\` and \`navigate\` actions.
 - ALWAYS keep \`override: null\` and \`proposedPreference: null\` on opening turns.`
       : "";
 

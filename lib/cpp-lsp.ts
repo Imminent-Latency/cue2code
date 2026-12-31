@@ -343,7 +343,9 @@ export class CppLspServer {
     this.pending.clear();
     if (this.proc) {
       try {
-        this.proc.kill();
+        // clangd sometimes ignores SIGTERM and then keeps this process alive. It only
+        // has temporary files and an in-memory cache, so there is nothing to clean up.
+        this.proc.kill("SIGKILL");
       } catch {}
       this.proc = undefined;
     }

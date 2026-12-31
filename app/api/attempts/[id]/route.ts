@@ -118,30 +118,30 @@ export async function POST(req: Request, ctx: Context) {
       if (action === "pause") scheduleBackgroundSolvingCheck(db, id);
     } else if (action === "job") {
       const job = jobSchema.parse(raw.job);
-      a = await db.get(id);
-      const existing = a.jobs.find((j) => j.id === job.id);
-      if (!existing) {
-        if (a.phase !== "active")
-          throw new Error("Judge requests must start during the assessment.");
-        if (job.seq > a.lastSeq || job.source !== replay(a, job.seq))
-          throw new Error("The judge snapshot does not match its recording.");
-      } else if (
-        existing.source !== job.source ||
-        existing.seq !== job.seq ||
-        existing.kind !== job.kind ||
-        existing.input !== job.input
-      )
-        throw new Error("A judge request cannot change its original source.");
       const sha = createHash("sha256").update(job.source).digest("hex");
-      if (job.sourceSha256 && job.sourceSha256 !== sha)
-        throw new Error(
-          "The judge source fingerprint does not match the saved snapshot.",
-        );
-      const merged = { ...existing, ...job, sourceSha256: sha };
-      a.jobs = existing
-        ? a.jobs.map((j) => (j.id === job.id ? merged : j))
-        : [...a.jobs, merged];
-      await db.save(a);
+      a = await db.update(id, (a) => {
+        const existing = a.jobs.find((j) => j.id === job.id);
+        if (!existing) {
+          if (a.phase !== "active")
+            throw new Error("Judge requests must start during the assessment.");
+          if (job.seq > a.lastSeq || job.source !== replay(a, job.seq))
+            throw new Error("The judge snapshot does not match its recording.");
+        } else if (
+          existing.source !== job.source ||
+          existing.seq !== job.seq ||
+          existing.kind !== job.kind ||
+          existing.input !== job.input
+        )
+          throw new Error("A judge request cannot change its original source.");
+        if (job.sourceSha256 && job.sourceSha256 !== sha)
+          throw new Error(
+            "The judge source fingerprint does not match the saved snapshot.",
+          );
+        const merged = { ...existing, ...job, sourceSha256: sha };
+        a.jobs = existing
+          ? a.jobs.map((j) => (j.id === job.id ? merged : j))
+          : [...a.jobs, merged];
+      });
       scheduleBackgroundSolvingCheck(db, id);
       // Check-in may already be done, with the grade waiting for this verdict.
       if (a.sealed && submitVerdictWaitMs(a, Date.now()) === 0)
@@ -182,46 +182,46 @@ export async function POST(req: Request, ctx: Context) {
           interpretationVisible: z.boolean(),
         })
         .parse(raw);
-      a = await db.get(id);
-      if (!["review", "learn", "complete"].includes(a.phase))
-        throw new Error("Review becomes available after the assessment.");
-      if (note.seq > a.lastSeq) throw new Error("Unknown moment");
-      a.annotations.push({
-        ...note,
-        interpretation: (
-          a.evaluations.at(-1)?.moments?.length
-            ? a.evaluations.at(-1)!.moments
-            : candidateMoments(a.events, a)
-        ).find((m) => m.seq === note.seq)?.interpretation,
-        evaluationRevision: a.evaluations.length - 1,
-        id: randomUUID(),
-        createdAt: Date.now(),
+      a = await db.update(id, (a) => {
+        if (!["review", "learn", "complete"].includes(a.phase))
+          throw new Error("Review becomes available after the assessment.");
+        if (note.seq > a.lastSeq) throw new Error("Unknown moment");
+        a.annotations.push({
+          ...note,
+          interpretation: (
+            a.evaluations.at(-1)?.moments?.length
+              ? a.evaluations.at(-1)!.moments
+              : candidateMoments(a.events, a)
+          ).find((m) => m.seq === note.seq)?.interpretation,
+          evaluationRevision: a.evaluations.length - 1,
+          id: randomUUID(),
+          createdAt: Date.now(),
+        });
       });
-      await db.save(a);
     } else if (action === "answer") {
-      a = await db.get(id);
-      const evalRevision = a.evaluations.findLastIndex((e) =>
-        Boolean(e.exercise?.prompt?.trim()),
-      );
-      if (a.phase !== "learn" || evalRevision < 0)
-        throw new Error("Open the follow-up exercise first.");
-      if (a.followup)
-        throw new Error("Your first response has already been preserved.");
-      const answer = z.string().trim().min(1).max(20000).parse(raw.answer);
-      a.followup = {
-        answer,
-        evaluationRevision: evalRevision,
-        answeredAt: Date.now(),
-      };
-      await db.save(a);
-    } else if (action === "coached-code") {
-      a = await db.get(id);
-      if (!a.followup?.feedback)
-        throw new Error(
-          "Complete the first response before editing with coaching.",
+      a = await db.update(id, (a) => {
+        const evalRevision = a.evaluations.findLastIndex((e) =>
+          Boolean(e.exercise?.prompt?.trim()),
         );
-      a.followup.coachedCode = z.string().max(200000).parse(raw.code);
-      await db.save(a);
+        if (a.phase !== "learn" || evalRevision < 0)
+          throw new Error("Open the follow-up exercise first.");
+        if (a.followup)
+          throw new Error("Your first response has already been preserved.");
+        const answer = z.string().trim().min(1).max(20000).parse(raw.answer);
+        a.followup = {
+          answer,
+          evaluationRevision: evalRevision,
+          answeredAt: Date.now(),
+        };
+      });
+    } else if (action === "coached-code") {
+      a = await db.update(id, (a) => {
+        if (!a.followup?.feedback)
+          throw new Error(
+            "Complete the first response before editing with coaching.",
+          );
+        a.followup.coachedCode = z.string().max(200000).parse(raw.code);
+      });
     } else if (action === "start-revisit") {
       const body = z
         .object({

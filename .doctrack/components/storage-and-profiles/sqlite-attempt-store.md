@@ -5,7 +5,7 @@ files:
   - lib/store.ts
   - lib/types.ts
   - lib/demo.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 status: active
 tags:
   - doctrack/type/component
@@ -87,6 +87,7 @@ stateDiagram-v2
   - For `type === "edit"`: rejects edits inside open/covering pauses (`a.pauses`), enforces `e.version === version + 1`, applies edits via `applyEdits()`, and caps `source.length` at `200,000` chars.
   - Calls `applyPauseEvent(a, e)`, inserts into `events`, writes `checkpoints` every 50 `seq`, updates `a.source`/`a.version`/`a.lastSeq`, and saves via `SAVEPOINT save_attempt` (which also calls `this.memory.indexAttempt(a)` and recomputes `a.workSegments = workSegments(a)`).
 - **Expiration & Transitions**: `get(id, now)` and `list()`/`history()` call `expire(a, now)`, auto-moving `active` attempts with `now >= a.deadline` into `review` with `endedAt = a.deadline`. `transition()` handles `pause`, `resume` (extending `deadline` by pause duration), `finish` (sealing and setting `endedAt = Math.min(now, a.deadline)`), `seal`, `reflect`, `learn` (preserving `learningExit` into `previousLearningExits` when re-opening from `complete`), and `complete` (gated by `canTransitionToComplete(a)` before calling `closeLearning`).
+- **Locked Changes (`update(id, change)`)**: Reads, changes and saves one attempt in a single write transaction. Use it, or `transaction()`, for any change to an attempt that is still recording. `save()` writes the whole record, so saving a copy that was read outside the lock can move `lastSeq` behind the stored events. The next `append()` then fails with `UNIQUE constraint failed: events.attempt_id, events.seq`. `expire()` rereads under the lock for the same reason.
 - **Continuations & Exposure**: `recordContinuation()` appends idempotent `WorkContinuation` entries to `workSegments` after `endedAt` is set. `setExposure()` records learner-reported familiarity (`"new" | "revisit" | "solved"`) in post-assessment phases.
 - **Snapshot Export**: `exportLibrary(profile?)` runs inside a single `db.transaction(..., { mode: "read" })` snapshot, excluding `demonstration` attempts, and emits `{ format: "cue2code-practice", version: 1, exportedAt, profile?, attempts, importedEvidence, learnerMemory, ratings }`.
 
