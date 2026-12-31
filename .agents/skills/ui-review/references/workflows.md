@@ -92,6 +92,14 @@ Related reading · VE, DS
 
 Related reading · DS, NS
 
+## 75 · Offered action that cannot run now
+
+**Check** — With another task unfinished, use every offered button and suggestion. Does each one work or say what to finish first?
+
+**Try** — Leave out actions that would fail, or explain them before the click. After a failed send, keep the typed text, send it again and reopen the record. Look for lost or duplicate entries.
+
+**Keep** — A refusal that names the next step is a complete answer.
+
 ## Related reading
 
 These prompts synthesize ideas from the following sources. The tests and exceptions are review suggestions.

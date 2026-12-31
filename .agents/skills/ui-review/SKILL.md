@@ -33,7 +33,7 @@ For measured passes see the [measurement guide](references/browser-evidence.md).
 
 ### Watch content arrive
 
-For every asynchronous surface in scope, inspect the transition before judging the settled screen. Follow [loading and layout stability](references/interaction.md#loading-and-layout-stability). Trace each result back to the reads that enable it. Include persistent consumers such as the sidebar and header alongside the page content. Start before navigation or interaction and delay each dependency separately, including the first read that decides whether to mount the component. Check late components separately even when the page looks complete. Repeat with normal timing to catch flashes.
+For every asynchronous surface in scope, inspect the transition before judging the settled screen. Follow [loading and layout stability](references/interaction.md#loading-and-layout-stability). Trace each result back to the reads that enable it. Include persistent consumers such as the sidebar and header alongside the page content. Start before navigation or interaction and delay each dependency separately, including the first read that decides whether to mount the component. Check late components separately even when the page looks complete. Repeat with normal timing to catch flashes. Then leave the settled page idle and explain every request it repeats.
 
 Report what appeared, disappeared or moved and whether the user could keep reading or acting. For each expected region, verify its presence and bounds from the first visible parent frame through readiness. A missing region that later gains a placeholder counts as a pop-in. Record which regions and dependencies each check covered. A settled screenshot alone leaves loading unverified. In edit mode, repeat under the same delay after the change.
 
@@ -45,7 +45,7 @@ Use the real screen and representative authorized data when available. Start wit
 2. **Visual hierarchy.** Read the page once. What draws attention first? Compare that with the action or comparison the person needs. Check whether the subject, scope, units and consequences remain clear at a glance.
 3. **Earned complexity.** Look at combinations across the page. Repeated cards, labels and accents can make unrelated things feel equally important. Remove one layer mentally. Preserve details that support recognition, orientation or character. A dense table can beat a stack of cards.
 4. **Authenticity.** Trace influential numbers, endorsements, status messages and capability claims to a source or observable event. Separate a proposal from a completed action. Mark unavailable evidence as unknown. A screenshot cannot prove a save persisted or a claim is false.
-5. **Functional completeness.** Follow the ordinary path and the state most likely to mislead someone. Test recovery, keyboard focus, loading, permissions, realistic extremes and narrow layouts where relevant. Reopen saved records only in an authorized test flow. Separate a broken fixture from a product defect.
+5. **Functional completeness.** Follow the ordinary path and the state most likely to mislead someone. Test recovery, keyboard focus, loading, permissions, another unfinished task, realistic extremes and narrow layouts where relevant. Reopen saved records only in an authorized test flow. Separate a broken fixture from a product defect.
 
 ## Choose a reference
 
